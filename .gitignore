@@ -1,0 +1,18 @@
+# Python development artifacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Local configuration and runtime database
+.env
+.env.*
+!.env.example
+smart_gardening.db*
+
+# Original handoff archive; source files are tracked separately
+DuongDinhHung_20235340_Frontend_Demo_QA.zip
+
+# Private work allocation, kept only on this machine
+README_PHAN_CONG.md
