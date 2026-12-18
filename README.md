@@ -1,127 +1,57 @@
-# Smart Gardening – Dashboard, Giả lập và Đo kiểm
+# SMART GARDENING – HỆ THỐNG CHĂM SÓC CÂY TRỒNG THÔNG MINH (NHÓM 05)
 
-Phần mã nguồn của **Dương Đình Hưng – 20235340**, nhóm 05, môn IoT và ứng dụng (`172929`), Trường CNTT&TT – Đại học Bách khoa Hà Nội.
+**Môn học:** IoT và ứng dụng (`172929`) – Trường CNTT&TT, Đại học Bách khoa Hà Nội  
+**Giảng viên hướng dẫn:** ThS. Lê Bá Vui  
+**Bo mạch mục tiêu:** Seeed Studio XIAO ESP32-C3 (Tương thích ngược với ESP32-WROOM-32)
 
-Repo này chứa Web Dashboard, thiết bị MQTT giả lập, benchmark tích hợp N1–N3 và tài liệu. Backend, broker và firmware cần ghép từ các thành phần khác của nhóm để chạy toàn hệ thống.
+---
 
-- [Giải thích toàn bộ code và cách trình bày khi bảo vệ](docs/CODE_WALKTHROUGH.md)
-- [Phạm vi bàn giao và công việc còn lại](README_NHIEM_VU.md)
-- [Đặc tả giao tiếp dùng chung](docs/INTERFACE_SPEC.md)
-- [Nguồn CSV và giới hạn phép đo](docs/EVIDENCE.md)
-
-## 1. Cấu trúc hiện có
+## 1. Cấu trúc thư mục dự án (Monorepo Structure)
 
 ```text
-frontend/
-  index.html                         # Bố cục, các nút và ba panel modal
-  css/styles.css                     # Responsive, trạng thái và hiệu ứng
-  js/app.js                          # REST, SSE, biểu đồ, điều khiển và ACK
-scripts/
-  mqtt_simulator.py                  # Node MQTT hai chiều, source=SIMULATED
-  verify_n1_n2_n3_benchmarks.py        # Phép đo tích hợp giả lập
-  requirements.txt                   # Dependency của hai script Python
-docs/
-  INTERFACE_SPEC.md                  # Bản đặc tả từ gói bàn giao
-  CODE_WALKTHROUGH.md                # Hướng dẫn đọc code và bảo vệ
-  EVIDENCE.md                        # Phương pháp đo và nguồn bằng chứng
-  evidence_n1_latency.csv            # 30 mẫu kế thừa từ bàn giao
-  evidence_n3_stop_latency.csv       # 20 lượt STOP kế thừa từ bàn giao
-tests/
-  dashboard.test.cjs                 # Kiểm tra logic Dashboard bằng Node
-  test_simulator.py                  # Kiểm tra simulator bằng MQTT mock
-  test_benchmarks.py                 # Kiểm tra benchmark bằng HTTP/MQTT mock
+c:\IOT\
+├── docs\
+│   ├── PINOUT_MIGRATION_XIAO_ESP32C3.md   # Hướng dẫn chuyển đổi chân an toàn sang XIAO ESP32-C3
+│   └── INTERFACE_SPEC.md                  # Đặc tả MQTT Topics, JSON Payloads, REST API & 7-Table DB
+├── firmware\
+│   ├── platformio.ini                     # Cấu hình biên dịch PlatformIO (Tùy chọn)
+│   └── smart_gardening_firmware\          # Mở trực tiếp bằng Arduino IDE!
+│       ├── smart_gardening_firmware.ino   # File chính mở trên Arduino IDE
+│       └── pins_config.h                  # Định nghĩa chân phần cứng (hiển thị thành tab trên Arduino IDE)
+├── backend\                               # FastAPI + Pydantic + SQLAlchemy (SQLite WAL / PostgreSQL)
+├── frontend\                              # Web Dashboard (Real-time Monitoring, Charts, Remote Control)
+├── infra\
+│   └── mosquitto\                         # Cấu hình Mosquitto MQTT Broker, ACL & TLS Certs
+├── scripts\                               # Công cụ Simulator & Scripts đo kiểm N1, N2, N3, N4, N5
+├── .env.example                           # Mẫu cấu hình biến môi trường
+└── PhamQuangTrung.pdf                     # Tài liệu đề cương gốc của nhóm
 ```
 
-## 2. Cài đặt và chạy
+---
 
-Cần Python **3.10 trở lên**. Node.js dùng cho kiểm tra JavaScript, không cần bước npm build cho Dashboard.
+## 2. Sơ đồ đấu nối nhanh trên Seeed Studio XIAO ESP32-C3 (Đếm hàng chân từ cổng USB-C xuống `1 → 7`)
 
-Tại thư mục gốc, mở PowerShell:
+| Thành phần | Chân trên XIAO | Vị trí lỗ chân vật lý (từ cổng USB-C xuống) | GPIO | Lưu ý an toàn bắt buộc |
+|---|---|---|---|---|
+| **Nguồn `3.3V` cảm biến** | **`3V3`** | **Hàng #3 bên Phải** | Power Out | Cấp cho `VCC` của Cảm biến độ ẩm đất. |
+| **Mass chung (`GND`)** | **`GND`** | **Hàng #2 bên Phải** | Ground | Nối chung với `GND` mọi cảm biến và cực âm (`-`) nguồn `12V`. |
+| **Cảm biến độ ẩm đất** (`AOUT`) | **`D1` (`A1`)** | **Hàng #2 bên Trái** | `GPIO3` (`ADC1_CH3`) | Cấp nguồn `VCC = 3.3V` (chân `3V3`), **không** cấp `5V`. |
+| **Phao mực nước** (`Float Switch`) | **`D2` (`A2`)** + `GND` | **Hàng #3 bên Trái** + `GND` | `GPIO4` (`INPUT_PULLUP`) | Phao đóng (`LOW`) = Đủ nước; Phao mở/đứt dây (`HIGH`) = Cạn nước (Khóa bơm). |
+| **MOSFET Máy bơm 12V** (`Gate`) | **`D10` (`MOSI`)** | **Hàng #4 bên Phải** | `GPIO10` (`OUTPUT`) | **Bắt buộc** có trở `10 kΩ` nối từ `D10` xuống `GND` chung + Diode `1N4007` trên bơm. |
 
-```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r scripts/requirements.txt
-```
+---
 
-Khởi động backend FastAPI và MQTT broker theo hướng dẫn trong gói backend của nhóm. Mặc định các script dùng API `http://127.0.0.1:8000` và MQTT `127.0.0.1:1883`.
+## 3. Hướng dẫn chạy Bước 1 (Kiểm tra phần cứng & Hiệu chuẩn trên XIAO ESP32-C3)
 
-Backend cần phục vụ `frontend/index.html` tại `/`, ánh xạ thư mục `frontend/` thành `/static`, đồng thời cung cấp REST/SSE như bảng trong [hướng dẫn code](docs/CODE_WALKTHROUGH.md). Không mở `index.html` bằng `file://` vì các đường dẫn `/api/v1/...` và `/static/...` cần HTTP server cùng origin. Gói này không có `run_backend.py`; nếu gói đầy đủ của nhóm có file đó thì dùng theo hướng dẫn của backend.
-
-Sau khi backend/broker đã chạy, mở một terminal riêng:
-
-```powershell
-.\.venv\Scripts\python.exe scripts/mqtt_simulator.py --device-id esp32-01 --interval 5
-```
-
-Mở Dashboard tại `http://127.0.0.1:8000/`. Chỉ chạy một node cho mỗi `device_id` trong một kịch bản demo. Khi dùng ESP32 thật, dừng simulator cùng ID để tránh trộn trạng thái.
-
-Dashboard dùng Chart.js và font từ CDN; cần Internet để tải những tài nguyên này nếu trình duyệt chưa cache.
-
-Tài khoản `admin` / `smartgarden123` trong code là cấu hình demo kế thừa. Khi backend dùng tài khoản khác, đồng bộ `BASIC_AUTH_HEADER` trong `app.js` với cấu hình xác thực backend. Benchmark hỗ trợ biến môi trường `SMART_GARDEN_USERNAME`, `SMART_GARDEN_PASSWORD` hoặc tham số `--username`, `--password`.
-
-## 3. Đo kiểm N1–N3
-
-Dừng simulator/ESP32 cùng ID trước khi chạy: benchmark tự tạo một node MQTT phản hồi STOP.
-
-```powershell
-.\.venv\Scripts\python.exe scripts/verify_n1_n2_n3_benchmarks.py --samples 100 --trials 20
-```
-
-Kết quả mới nằm trong `docs/benchmark_runs/<run_id>/`, gồm ba CSV và `summary.json`; hai CSV bàn giao được giữ riêng.
-
-| Chỉ tiêu | Phép đo hiện tại | Điều kiện PASS của script |
-|---|---|---|
-| N1 | Publish MQTT → đúng mẫu xuất hiện qua API summary | 100 mẫu mặc định, từng mẫu trước 5 giây, p95 < 5000 ms |
-| N2 | Gửi bù 25 mẫu quá khứ và gửi lặp 5 mẫu | Lưu 25 mẫu duy nhất, tỷ lệ ≥ 99%, loại ≥ 5 bản trùng, thời gian ≤ 60 giây |
-| N3 | POST STOP → ACK giả lập `COMPLETED` xuất hiện qua REST | 20 lượt mặc định, tất cả trước 3 giây, p95 < 3000 ms |
-
-Các phép đo dùng `source=SIMULATED`. N1 chưa đo render trình duyệt, N2 chưa ngắt Wi-Fi thật, N3 chưa đo chân bơm. Xem [EVIDENCE.md](docs/EVIDENCE.md) trước khi dùng số liệu trong báo cáo. N4–N5 hiện hiển thị trạng thái chưa có số liệu.
-
-Có thể chọn môi trường khác:
-
-```powershell
-.\.venv\Scripts\python.exe scripts/verify_n1_n2_n3_benchmarks.py --api-base http://127.0.0.1:8000 --mqtt-host 127.0.0.1 --mqtt-port 1883 --device-id esp32-01
-```
-
-## 4. Kiểm tra ngoại tuyến
-
-Sau khi cài dependency Python, chạy tại thư mục gốc:
-
-```powershell
-node --check frontend/js/app.js
-node --test tests/dashboard.test.cjs
-.\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_*.py" -v
-```
-
-Hiện có 5 kiểm tra JavaScript và 15 kiểm tra Python. Các kiểm tra dùng mock, không thay thế kiểm thử giao diện trên trình duyệt, backend thật hoặc thiết bị thật.
-
-## 5. Kịch bản demo
-
-1. Bật broker và backend; mở Dashboard, kiểm tra trạng thái chưa có thiết bị.
-2. Chạy simulator; kiểm tra nhãn nguồn `SIMULATED`, độ ẩm và lịch sử cập nhật.
-3. Chuyển `MANUAL`, chờ ACK; bơm 5 giây, quan sát `ACCEPTED` rồi `COMPLETED`.
-4. Bơm lại và nhấn STOP giữa chừng; kiểm tra bơm OFF, chế độ `DISABLED`, ACK STOP hoàn tất.
-5. Mở menu xem Nhật ký lệnh/Cảnh báo/Thống kê; thử tải CSV khi backend hỗ trợ.
-6. Thử lưu cấu hình và hiệu chuẩn khi ghép backend; chỉ xác nhận đồng bộ thiết bị khi có ACK phù hợp. Simulator lưu cấu hình trong RAM và chưa mô phỏng đầy đủ thuật toán AUTO/NVS/hiệu chuẩn.
-7. Dừng simulator bằng Ctrl+C để demo offline chủ động. Để kiểm tra LWT cần ngắt đột ngột tiến trình/kết nối và chờ broker phát hiện mất kết nối theo keepalive.
-8. Chạy benchmark trong phiên riêng, trình bày rõ phạm vi giả lập và các bước đo phần cứng còn lại.
-
-## 6. Sơ đồ chân tham chiếu từ gói bàn giao
-
-Bảng dưới được giữ làm thông tin tích hợp với firmware XIAO ESP32-C3 của nhóm; cần đối chiếu `pins_config.h` và sơ đồ mạch thực tế trước khi đấu nối. Firmware và tài liệu mạch không có trong repo này.
-
-| Thành phần | Chân XIAO | GPIO / kết nối | Quy ước trong bàn giao |
-|---|---|---|---|
-| Nguồn cảm biến đất | `3V3` | 3,3 V | Cấp VCC cảm biến đất |
-| Mass chung | `GND` | GND chung | Nối GND các phần nguồn/tín hiệu theo sơ đồ mạch |
-| Cảm biến đất AOUT | `D1 / A1` | `GPIO3` | Đầu vào ADC |
-| Phao bình | `D2 / A2` | `GPIO4`, `INPUT_PULLUP` | LOW = đủ nước, HIGH = cạn/đứt dây |
-| Điều khiển MOSFET bơm 12 V | `D10 / MOSI` | `GPIO10` | Bàn giao yêu cầu trở kéo xuống 10 kΩ và diode bảo vệ trên bơm |
-
-Phao hiện cung cấp trạng thái đủ/cạn, không cung cấp mực nước theo cm hoặc lít. Phần trăm độ ẩm là chỉ số sau hiệu chuẩn khô/ướt, chưa phải phép đo hàm lượng nước thể tích được hiệu chuẩn trong phòng thí nghiệm.
-
-## 7. Giới hạn tích hợp còn cần kiểm chứng
-
-Chưa chạy toàn hệ thống trong môi trường hiện tại vì backend/broker chưa hoạt động và Python hiện tại thiếu `httpx`. Các kết quả kiểm tra đã thực hiện là kiểm tra ngoại tuyến; chưa đánh giá responsive thực tế, hợp đồng REST/SSE với backend của nhóm, xuất CSV có xác thực hoặc độ trễ phần cứng.
-
-Đặc tả dùng chung được giữ nguyên nội dung bàn giao. Bảng REST/SSE trong hướng dẫn code mô tả các endpoint mà frontend hiện gọi; đối chiếu với backend khi hợp nhất. Các thay đổi hợp đồng cần được nhóm thống nhất.
+1. Mở thư mục `c:\IOT\firmware` bằng **VS Code + PlatformIO** (hoặc copy nội dung `src/main.cpp` và `include/pins_config.h` vào Arduino IDE, chọn board **Seeed XIAO ESP32C3**, bật `USB CDC On Boot: "Enabled"`).
+2. Biên dịch và nạp code lên XIAO ESP32-C3:
+   ```powershell
+   pio run -t upload -t monitor
+   ```
+3. Mở Serial Monitor (`115200 baud`) và dùng các phím lệnh tương tác:
+   - `H`: Xem hướng dẫn và trạng thái chân.
+   - `D`: Lưu giá trị `mV` hiện tại của cảm biến đất làm mốc **KHÔ (`0%`)** vào bộ nhớ NVS.
+   - `W`: Nhúng cảm biến vào đất ướt/nước và bấm `W` để lưu mốc **ƯỚT (`100%`)** vào bộ nhớ NVS.
+   - `P`: Thử bật máy bơm `2 giây` rồi tự ngắt (chỉ cho phép khi phao báo đủ nước).
+   - `T`: Thử bài test an toàn **N4** (yêu cầu bơm chạy 15s nhưng bộ định thời phần cứng độc lập tự cắt ở đúng `10.0s`).
+   - `S`: **STOP khẩn cấp** – Ngắt bơm ngay lập tức.
