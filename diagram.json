@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "author": "Smart Gardening Nhom 05 - DHBK Ha Noi",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "board-xiao-esp32c3", "id": "xiao", "top": 50, "left": 100, "attrs": {} },
+    { "type": "wokwi-potentiometer", "id": "soil_sensor", "top": -90, "left": -60, "attrs": { "label": "Soil Moisture Sensor (D1)" } },
+    { "type": "wokwi-slide-switch", "id": "float_sw", "top": 150, "left": -60, "attrs": { "label": "Float Switch (D2)" } },
+    { "type": "wokwi-led", "id": "pump_led", "top": -40, "left": 280, "attrs": { "color": "green", "label": "PUMP 12V (D10)" } },
+    { "type": "wokwi-resistor", "id": "r_led", "top": 10, "left": 280, "attrs": { "value": "220" } }
+  ],
+  "connections": [
+    [ "xiao:3V3", "soil_sensor:VCC", "red", [ "v-30", "h-160" ] ],
+    [ "xiao:GND.1", "soil_sensor:GND", "black", [ "v-20", "h-140" ] ],
+    [ "xiao:D1", "soil_sensor:SIG", "green", [ "v-40", "h-140" ] ],
+    [ "xiao:D2", "float_sw:2", "blue", [ "v40", "h-140" ] ],
+    [ "xiao:GND.1", "float_sw:1", "black", [ "v30", "h-120" ] ],
+    [ "xiao:D10", "pump_led:A", "orange", [ "v-30", "h90" ] ],
+    [ "pump_led:C", "r_led:1", "black", [ "v10" ] ],
+    [ "r_led:2", "xiao:GND.1", "black", [ "v20", "h-110" ] ]
+  ],
+  "dependencies": {}
+}
