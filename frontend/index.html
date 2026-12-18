@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Smart Gardening Console – Nhóm 05 ĐHBK Hà Nội</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/static/css/styles.css" />
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+</head>
+<body>
+    <!-- TOP NAVBAR -->
+    <header class="top-navbar">
+        <div class="navbar-left">
+            <!-- LEAF LOGO AS MENU TRIGGER + DROPDOWN -->
+            <div id="left-menu-wrapper" class="left-menu-wrapper">
+                <button id="left-menu-btn" class="brand-icon menu-leaf-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Menu báo cáo và nhật ký" title="Menu báo cáo &amp; nhật ký">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
+                        <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />
+                    </svg>
+                    <span id="menu-alert-dot" class="menu-alert-dot" aria-hidden="true"></span>
+                </button>
+
+                <div class="left-menu-dropdown" role="menu" aria-label="Báo cáo và nhật ký">
+                    <div class="left-menu-panel">
+                        <div class="left-menu-header">Báo cáo &amp; Nhật ký</div>
+
+                        <button type="button" class="menu-item-btn" role="menuitem" onclick="openSectionModal('metrics')">
+                            <span class="menu-item-icon menu-icon-emerald" aria-hidden="true">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                    <line x1="18" y1="20" x2="18" y2="10" />
+                                    <line x1="12" y1="20" x2="12" y2="4" />
+                                    <line x1="6" y1="20" x2="6" y2="14" />
+                                </svg>
+                            </span>
+                            <span class="menu-item-copy">
+                                <span class="menu-item-title">Chỉ Số Thực Nghiệm &amp; CSV</span>
+                                <span class="menu-item-sub">N1–N5 · Xuất báo cáo F6</span>
+                            </span>
+                        </button>
+
+                        <button type="button" class="menu-item-btn" role="menuitem" onclick="openSectionModal('commands')">
+                            <span class="menu-item-icon menu-icon-sky" aria-hidden="true">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                    <polyline points="4 17 10 11 4 5" />
+                                    <line x1="12" y1="19" x2="20" y2="19" />
+                                </svg>
+                            </span>
+                            <span class="menu-item-copy">
+                                <span class="menu-item-title">Nhật Ký Lệnh &amp; ACK</span>
+                                <span class="menu-item-sub">Theo dõi tiến trình F4</span>
+                            </span>
+                            <span id="menu-cmd-count" class="menu-item-badge mono">0</span>
+                        </button>
+
+                        <button type="button" class="menu-item-btn" role="menuitem" onclick="openSectionModal('alerts')">
+                            <span class="menu-item-icon menu-icon-amber" aria-hidden="true">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                                    <line x1="12" y1="8" x2="12" y2="12" />
+                                    <line x1="12" y1="16" x2="12.01" y2="16" />
+                                </svg>
+                            </span>
+                            <span class="menu-item-copy">
+                                <span class="menu-item-title">Nhật Ký Cảnh Báo &amp; Sự Cố</span>
+                                <span class="menu-item-sub">Tự động phát hiện lỗi</span>
+                            </span>
+                            <span id="menu-alert-count" class="menu-item-badge mono">0</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <h1 class="brand-name">SMART GARDENING</h1>
+        </div>
+
+        <div class="header-right">
+            <span id="hdr-online-badge" class="badge badge-offline">
+                <span id="hdr-online-dot" class="dot dot-red"></span>
+                <span id="hdr-online-text">CHƯA KẾT NỐI</span>
+            </span>
+
+            <div class="meta-strip">
+                <span class="meta-cell">Boot <strong id="hdr-boot-id" class="mono">--</strong></span>
+                <span class="meta-divider"></span>
+                <span class="meta-cell">Seq <strong id="hdr-seq" class="mono">--</strong></span>
+                <span class="meta-divider"></span>
+                <span class="meta-cell">Time <strong id="hdr-time-source" class="mono">--</strong></span>
+                <span class="meta-divider"></span>
+                <span class="meta-cell">Nguồn <strong id="hdr-source" class="mono">REAL</strong></span>
+            </div>
+
+            <div class="nav-actions">
+                <a href="/diagram" target="_blank" class="btn btn-sm btn-ghost nav-link">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="4" y="4" width="16" height="16" rx="2" />
+                        <rect x="9" y="9" width="6" height="6" />
+                        <path d="M15 2v2M15 20v2M2 15h2M2 9h2M20 15h2M20 9h2M9 2v2M9 20v2" />
+                    </svg>
+                    <span>Sơ Đồ Đấu Nối</span>
+                    <svg class="icon-ext" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M7 17 17 7M7 7h10v10" />
+                    </svg>
+                </a>
+                <a href="/docs" target="_blank" class="btn btn-sm btn-ghost nav-link">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                        <polyline points="14 2 14 8 20 8" />
+                        <line x1="8" y1="13" x2="16" y2="13" />
+                        <line x1="8" y1="17" x2="13" y2="17" />
+                    </svg>
+                    <span>Swagger API</span>
+                    <svg class="icon-ext" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M7 17 17 7M7 7h10v10" />
+                    </svg>
+                </a>
+            </div>
+        </div>
+    </header>
+
+    <main class="container">
+        <!-- DEVICE DISCONNECTED BANNER -->
+        <div id="device-disconnected-banner" class="alert-banner alert-banner-offline">
+            <div class="alert-banner-left">
+                <span class="banner-icon" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M2 2l20 20" />
+                        <path d="M8.5 16.5a5 5 0 0 1 7 0" />
+                        <path d="M5 12.859a10 10 0 0 1 5.17-2.69" />
+                        <path d="M13.87 10.17a10 10 0 0 1 5.13 2.689" />
+                        <path d="M1.42 9a16 16 0 0 1 4.7-2.88" />
+                        <path d="M10.71 5.05A16 16 0 0 1 22.58 9" />
+                        <circle cx="12" cy="20" r="1" />
+                    </svg>
+                </span>
+                <div class="banner-copy">
+                    <strong>TRẠNG THÁI THIẾT BỊ:</strong>
+                    <span id="device-disconnected-text">Chưa có kết nối thiết bị thật hoặc giả lập. Đang chờ tín hiệu...</span>
+                </div>
+            </div>
+            <span class="badge badge-offline">CHƯA KẾT NỐI</span>
+        </div>
+
+        <!-- ACTIVE CRITICAL ALERT BANNER -->
+        <div id="critical-alert-banner" class="alert-banner alert-banner-critical">
+            <div class="alert-banner-left">
+                <span class="banner-icon" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                        <line x1="12" y1="9" x2="12" y2="13" />
+                        <line x1="12" y1="17" x2="12.01" y2="17" />
+                    </svg>
+                </span>
+                <div class="banner-copy">
+                    <strong>CẢNH BÁO HỆ THỐNG ĐANG MỞ:</strong>
+                    <span id="critical-alert-text" class="mono"></span>
+                </div>
+            </div>
+            <span class="badge badge-offline">KHÓA BẢO VỆ AN TOÀN</span>
+        </div>
+
+        <!-- 1. SENSOR MONITORING CARDS (3 HERO CARDS: SOIL, TANK, PUMP) -->
+        <section class="sensor-grid">
+            <!-- Card 1: Soil Moisture -->
+            <div class="card interactive-card" data-tilt>
+                <div class="card-header">
+                    <span class="card-title">
+                        <svg class="title-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" />
+                        </svg>
+                        <span>Độ Ẩm Đất <span class="pin-tag">ADC1 · D1</span></span>
+                    </span>
+                    <span id="soil-status-badge" class="badge badge-info">Đang chờ</span>
+                </div>
+
+                <div class="hero-metric">
+                    <span id="val-soil-pct" class="mono">--</span><span class="hero-unit">%</span>
+                </div>
+
+                <div class="progress-track">
+                    <div id="bar-soil-pct" class="progress-fill"></div>
+                    <span id="marker-start-th" class="th-marker th-marker-start" title="Ngưỡng bật AUTO"></span>
+                    <span id="marker-stop-th" class="th-marker th-marker-stop" title="Ngưỡng dừng AUTO"></span>
+                </div>
+
+                <div class="sensor-sub">
+                    <span>Điện áp: <strong id="val-soil-mv" class="mono">--</strong> mV <span class="muted">(Raw: <span id="val-soil-raw" class="mono">--</span>)</span></span>
+                    <span>Ngưỡng AUTO: <strong id="val-thresholds" class="mono">35–55%</strong></span>
+                </div>
+
+                <div class="calib-section">
+                    <div class="calib-info">
+                        Mốc hiệu chuẩn: Khô (0%): <strong id="val-calib-dry" class="mono">2450</strong> mV
+                        <span class="dot-sep">·</span>
+                        Ướt (100%): <strong id="val-calib-wet" class="mono">1250</strong> mV
+                    </div>
+                    <div class="calib-buttons">
+                        <button class="btn btn-xs btn-calib-dry" onclick="calibrateSoilSensor('DRY')" title="Lấy điện áp mV hiện tại làm mốc Đất Khô (0%)">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                <circle cx="12" cy="12" r="4" />
+                                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+                            </svg>
+                            <span>Lưu mốc KHÔ</span>
+                        </button>
+                        <button class="btn btn-xs btn-calib-wet" onclick="calibrateSoilSensor('WET')" title="Lấy điện áp mV hiện tại làm mốc Đất Ướt / Nước (100%)">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M2 6c.6.5 1.2 1 2.5 1C7 7 7 5 9.5 5c2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1" />
+                                <path d="M2 12c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1" />
+                                <path d="M2 18c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1" />
+                            </svg>
+                            <span>Lưu mốc ƯỚT</span>
+                        </button>
+                        <button class="btn btn-xs btn-calib-reset" onclick="calibrateSoilSensor('RESET')" title="Khôi phục mốc mặc định (2450 / 1250 mV)">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                                <path d="M3 3v5h5" />
+                            </svg>
+                            <span>Mặc định</span>
+                        </button>
+                    </div>
+                    <div id="soil-calib-feedback" class="calib-feedback"></div>
+                </div>
+            </div>
+
+            <!-- Card 2: Water Tank Float Switch -->
+            <div class="card interactive-card" data-tilt>
+                <div class="card-header">
+                    <span class="card-title">
+                        <svg class="title-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M6 3h12l-1.5 16a2 2 0 0 1-2 1.8h-5a2 2 0 0 1-2-1.8L6 3z" />
+                            <path d="M6.5 9h11" />
+                        </svg>
+                        <span>Bình Chứa Nước <span class="pin-tag">Phao D2</span></span>
+                    </span>
+                    <span id="tank-badge" class="badge badge-info">--</span>
+                </div>
+
+                <div class="visualizer-split">
+                    <div id="tank-visual" class="tank-visual state-offline" aria-hidden="true">
+                        <svg viewBox="0 0 64 76" width="60" height="72" fill="none">
+                            <defs>
+                                <clipPath id="tankClip">
+                                    <rect x="8" y="8" width="48" height="60" rx="8" />
+                                </clipPath>
+                            </defs>
+                            <rect x="8" y="8" width="48" height="60" rx="8" fill="#090b0f" stroke="rgba(255,255,255,0.14)" stroke-width="1.5" />
+                            <g clip-path="url(#tankClip)">
+                                <rect class="tank-water-fill" x="8" y="24" width="48" height="44" />
+                                <path class="tank-wave" d="M8 24 Q 20 20 32 24 T 56 24 L 56 32 L 8 32 Z" />
+                            </g>
+                            <line x1="14" y1="22" x2="20" y2="22" stroke="rgba(255,255,255,0.22)" stroke-width="1.2" stroke-linecap="round" />
+                            <line x1="14" y1="36" x2="18" y2="36" stroke="rgba(255,255,255,0.16)" stroke-width="1.2" stroke-linecap="round" />
+                            <line x1="14" y1="50" x2="20" y2="50" stroke="rgba(255,255,255,0.22)" stroke-width="1.2" stroke-linecap="round" />
+                        </svg>
+                    </div>
+                    <div class="visualizer-details">
+                        <div class="sensor-value-compact" id="val-tank-text">--</div>
+                        <div class="interlock-pill" id="val-tank-interlock">Khóa bơm: --</div>
+                    </div>
+                </div>
+
+                <div class="card-footer-meta">
+                    <div class="sensor-sub">
+                        <span>Logic Fail-safe</span>
+                        <strong>Đóng (LOW) = Đủ nước</strong>
+                    </div>
+                    <div class="sensor-sub">
+                        <span>Bảo vệ chạy khô</span>
+                        <span>Cắt bơm tức thì &lt; 5ms</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Card 3: Pump & FSM State -->
+            <div class="card interactive-card" data-tilt>
+                <div class="card-header">
+                    <span class="card-title">
+                        <svg class="title-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="3" />
+                            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+                        </svg>
+                        <span>Máy Bơm &amp; Trạng Thái</span>
+                    </span>
+                    <span id="pump-badge" class="badge badge-offline">BƠM: OFF</span>
+                </div>
+
+                <div class="visualizer-split">
+                    <div id="pump-rotor" class="pump-rotor" aria-hidden="true">
+                        <svg class="rotor-svg" viewBox="0 0 64 64" width="58" height="58" fill="none">
+                            <circle cx="32" cy="32" r="26" stroke="rgba(255,255,255,0.12)" stroke-width="1.5" />
+                            <circle cx="32" cy="32" r="20" stroke="currentColor" stroke-opacity="0.28" stroke-width="1" stroke-dasharray="4 4" />
+                            <g class="rotor-blades">
+                                <path d="M32 32 C32 22, 41 18, 45 24 C40 27, 36 29, 32 32 Z" fill="currentColor" fill-opacity="0.85" />
+                                <path d="M32 32 C42 32, 46 41, 40 45 C37 40, 35 36, 32 32 Z" fill="currentColor" fill-opacity="0.85" />
+                                <path d="M32 32 C32 42, 23 46, 19 40 C24 37, 28 35, 32 32 Z" fill="currentColor" fill-opacity="0.85" />
+                                <path d="M32 32 C22 32, 18 23, 24 19 C27 24, 29 28, 32 32 Z" fill="currentColor" fill-opacity="0.85" />
+                            </g>
+                            <circle cx="32" cy="32" r="5" fill="#111318" stroke="currentColor" stroke-width="2" />
+                        </svg>
+                    </div>
+                    <div class="visualizer-details">
+                        <div class="sensor-value-compact mono" id="val-mode-state">-- / --</div>
+                        <div class="interlock-pill">Mục tiêu giới hạn N4: <strong class="mono">&le; 10s</strong></div>
+                    </div>
+                </div>
+
+                <div class="card-footer-meta">
+                    <div class="progress-track progress-track-sm">
+                        <div id="bar-cycle-pct" class="progress-fill progress-fill-blue"></div>
+                    </div>
+                    <div class="sensor-sub">
+                        <span>Đã bơm chu kỳ</span>
+                        <span class="mono"><strong id="val-cycle-pumped">0</strong> / <span id="val-max-cycle">20000</span> ms</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. CONTROL PANEL + FULL-HEIGHT SOIL MOISTURE CHART -->
+        <section class="main-grid">
+            <!-- Left Column: Remote Control & Config -->
+            <div class="card interactive-card">
+                <div class="card-header">
+                    <span class="card-title">
+                        <svg class="title-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <line x1="4" y1="21" x2="4" y2="14" />
+                            <line x1="4" y1="10" x2="4" y2="3" />
+                            <line x1="12" y1="21" x2="12" y2="12" />
+                            <line x1="12" y1="8" x2="12" y2="3" />
+                            <line x1="20" y1="21" x2="20" y2="16" />
+                            <line x1="20" y1="12" x2="20" y2="3" />
+                            <line x1="1" y1="14" x2="7" y2="14" />
+                            <line x1="9" y1="8" x2="15" y2="8" />
+                            <line x1="17" y1="16" x2="23" y2="16" />
+                        </svg>
+                        <span>Điều Khiển Từ Xa &amp; Phản Hồi ACK <span class="pin-tag">F4</span></span>
+                    </span>
+                    <span class="badge badge-info">Ưu tiên STOP #1</span>
+                </div>
+
+                <!-- Emergency Stop -->
+                <button class="btn btn-stop" onclick="sendEmergencyStop()">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2" />
+                        <rect x="9" y="9" width="6" height="6" fill="currentColor" />
+                    </svg>
+                    <span>DỪNG KHẨN CẤP (EMERGENCY STOP)</span>
+                </button>
+
+                <!-- Mode Selector -->
+                <div class="control-section-label">
+                    Chế độ hoạt động (Sau khi khởi động lại mặc định là <strong>DISABLED</strong>):
+                </div>
+                <div class="mode-group">
+                    <button id="btn-mode-DISABLED" class="btn btn-mode" onclick="sendSetMode('DISABLED')">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                            <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                        </svg>
+                        <span>DISABLED</span>
+                    </button>
+                    <button id="btn-mode-AUTO" class="btn btn-mode" onclick="sendSetMode('AUTO')">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+                        </svg>
+                        <span>AUTO</span>
+                    </button>
+                    <button id="btn-mode-MANUAL" class="btn btn-mode" onclick="sendSetMode('MANUAL')">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M18 11V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v0" />
+                            <path d="M14 10V4a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v2" />
+                            <path d="M10 10.5V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v8" />
+                            <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" />
+                        </svg>
+                        <span>MANUAL</span>
+                    </button>
+                </div>
+
+                <!-- Manual Watering Controls -->
+                <div class="control-section-label">
+                    Điều khiển bơm thủ công (Yêu cầu <strong>MANUAL</strong> &amp; Bình đủ nước):
+                </div>
+                <div class="manual-controls">
+                    <button class="btn btn-success" onclick="sendManualPumpOn(2000)">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <polygon points="5 3 19 12 5 21 5 3" />
+                        </svg>
+                        <span>Bơm 2 giây</span>
+                    </button>
+                    <button class="btn btn-primary" onclick="sendManualPumpOn(5000)">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <polygon points="5 3 19 12 5 21 5 3" />
+                        </svg>
+                        <span>Bơm 5 giây</span>
+                    </button>
+                    <button class="btn btn-ghost" onclick="sendManualPumpOff()">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="6" y="6" width="12" height="12" />
+                        </svg>
+                        <span>Tắt Bơm</span>
+                    </button>
+                </div>
+
+                <!-- Live Command ACK Status Tracker -->
+                <div class="ack-box">
+                    <div class="ack-status-line">
+                        <span class="ack-label">Trạng thái lệnh gần nhất</span>
+                        <span id="ack-status-pill" class="status-pill st-COMPLETED">CHƯA CÓ LỆNH</span>
+                    </div>
+                    <div class="ack-meta-line">
+                        Mã lệnh: <strong id="ack-cmd-id" class="mono">--</strong>
+                        <span class="dot-sep">·</span>
+                        Loại: <strong id="ack-cmd-type" class="mono">--</strong>
+                    </div>
+                    <div class="ack-result-line">
+                        Kết quả: <strong id="ack-cmd-result">--</strong>
+                    </div>
+                </div>
+
+                <!-- Auto Irrigation Config -->
+                <div class="config-panel">
+                    <div class="config-header">
+                        <span class="card-title card-title-sm">
+                            <svg class="title-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M12 20h9" />
+                                <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                            </svg>
+                            <span>Cấu Hình Ngưỡng Tưới AUTO (NVS)</span>
+                        </span>
+                        <button class="btn btn-sm btn-primary" onclick="saveIrrigationConfig()">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+                                <polyline points="17 21 17 13 7 13 7 21" />
+                                <polyline points="7 3 7 8 15 8" />
+                            </svg>
+                            <span>Lưu &amp; Đồng bộ</span>
+                        </button>
+                    </div>
+                    <div class="config-grid">
+                        <div class="form-group">
+                            <label for="cfg-start-th">Ngưỡng Bật Bơm (&lt; %)</label>
+                            <input type="number" id="cfg-start-th" class="mono" value="35" min="5" max="90" />
+                        </div>
+                        <div class="form-group">
+                            <label for="cfg-stop-th">Ngưỡng Dừng Bơm (&ge; %)</label>
+                            <input type="number" id="cfg-stop-th" class="mono" value="55" min="10" max="95" />
+                        </div>
+                        <div class="form-group">
+                            <label for="cfg-pulse-ms">Thời gian bơm mỗi đợt (ms)</label>
+                            <input type="number" id="cfg-pulse-ms" class="mono" value="5000" step="1000" />
+                        </div>
+                        <div class="form-group">
+                            <label for="cfg-soak-ms">Thời gian chờ thấm (ms)</label>
+                            <input type="number" id="cfg-soak-ms" class="mono" value="60000" step="5000" />
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Column: Full-Height Soil Moisture Historical Chart -->
+            <div class="card interactive-card chart-card">
+                <div class="card-header chart-card-header">
+                    <span class="card-title">
+                        <svg class="title-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+                        </svg>
+                        <span>Biểu Đồ Lịch Sử Độ Ẩm Đất</span>
+                        <span class="pin-tag mono">measured_at</span>
+                    </span>
+                    <div class="chart-badges">
+                        <span class="badge badge-info">
+                            Đo lúc: <strong id="val-measured-at" class="mono">--</strong>
+                        </span>
+                        <span id="chart-sample-count" class="badge badge-neutral mono">0 mẫu</span>
+                    </div>
+                </div>
+                <div class="chart-container chart-container-tall">
+                    <canvas id="soilChart"></canvas>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- MODAL POPUP FOR METRICS, COMMAND LOG & ALERTS LOG -->
+    <div id="section-modal-backdrop" class="modal-backdrop" aria-hidden="true" role="dialog" aria-modal="true" onclick="closeSectionModal()">
+        <div class="modal-dialog" onclick="event.stopPropagation()">
+            <!-- Panel 1: Reliability Metrics (N1-N5) & CSV Export (F6) -->
+            <div class="modal-panel" data-modal-panel="metrics">
+                <div class="modal-header">
+                    <div class="modal-header-left">
+                        <span class="card-title">
+                            <svg class="title-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                <line x1="18" y1="20" x2="18" y2="10" />
+                                <line x1="12" y1="20" x2="12" y2="4" />
+                                <line x1="6" y1="20" x2="6" y2="14" />
+                            </svg>
+                            <span>Chỉ Số Kiểm Chứng Thực Nghiệm <span class="pin-tag">N1–N5</span> &amp; Xuất Báo Cáo CSV <span class="pin-tag">F6</span></span>
+                        </span>
+                    </div>
+                    <button type="button" class="modal-close-btn" onclick="closeSectionModal()" aria-label="Đóng">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <line x1="18" y1="6" x2="6" y2="18" />
+                            <line x1="6" y1="6" x2="18" y2="18" />
+                        </svg>
+                    </button>
+                </div>
+                <div class="modal-body">
+                    <div class="export-group">
+                        <a href="/api/v1/devices/esp32-01/export/telemetry.csv" class="btn btn-sm btn-success">
+                            <svg class="icon-dl" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                                <polyline points="7 10 12 15 17 10" />
+                                <line x1="12" y1="15" x2="12" y2="3" />
+                            </svg>
+                            <span>Telemetry CSV</span>
+                        </a>
+                        <a href="/api/v1/devices/esp32-01/export/commands.csv" class="btn btn-sm btn-ghost">
+                            <svg class="icon-dl" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                                <polyline points="7 10 12 15 17 10" />
+                                <line x1="12" y1="15" x2="12" y2="3" />
+                            </svg>
+                            <span>Lịch sử Lệnh CSV</span>
+                        </a>
+                        <a href="/api/v1/devices/esp32-01/export/alerts.csv" class="btn btn-sm btn-ghost">
+                            <svg class="icon-dl" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                                <polyline points="7 10 12 15 17 10" />
+                                <line x1="12" y1="15" x2="12" y2="3" />
+                            </svg>
+                            <span>Sự cố CSV</span>
+                        </a>
+                        <a href="/api/v1/devices/esp32-01/export/pump_events.csv" class="btn btn-sm btn-ghost">
+                            <svg class="icon-dl" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                                <polyline points="7 10 12 15 17 10" />
+                                <line x1="12" y1="15" x2="12" y2="3" />
+                            </svg>
+                            <span>Nhật ký Bơm CSV</span>
+                        </a>
+                    </div>
+                    <div class="metrics-strip">
+                        <div class="metric-item">
+                            <div class="metric-label">N1: Độ trễ Telemetry p95 (Mục tiêu &lt; 5000ms)</div>
+                            <div class="metric-val mono" id="met-n1-p95">-- ms</div>
+                        </div>
+                        <div class="metric-item">
+                            <div class="metric-label">N2: Tỷ lệ mẫu lưu CSDL (Mục tiêu &ge; 99%)</div>
+                            <div class="metric-val mono" id="met-n2-ratio">-- %</div>
+                        </div>
+                        <div class="metric-item">
+                            <div class="metric-label">F2/N2: Bản tin trùng đã loại / Gửi bù</div>
+                            <div class="metric-val mono" id="met-dup-replay">0 trùng / 0 bù</div>
+                        </div>
+                        <div class="metric-item">
+                            <div class="metric-label">N3: Độ trễ lệnh STOP p95 (Mục tiêu &lt; 3000ms)</div>
+                            <div class="metric-val mono" id="met-n3-stop">-- ms</div>
+                        </div>
+                        <div class="metric-item">
+                            <div class="metric-label">Tổng mẫu đã lưu (Phiên Boot hiện tại)</div>
+                            <div class="metric-val mono" id="met-total-saved">0 mẫu</div>
+                        </div>
+                        <div class="metric-item">
+                            <div class="metric-label">N4–N5: Chờ bằng chứng kiểm thử bổ sung từ nhóm</div>
+                            <div class="metric-val mono">Chưa có số liệu</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Panel 2: Command Log -->
+            <div class="modal-panel" data-modal-panel="commands">
+                <div class="modal-header">
+                    <div class="modal-header-left">
+                        <span class="card-title">
+                            <svg class="title-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                <polyline points="4 17 10 11 4 5" />
+                                <line x1="12" y1="19" x2="20" y2="19" />
+                            </svg>
+                            <span>Nhật Ký Lệnh Điều Khiển &amp; ACK <span class="pin-tag">F4</span></span>
+                        </span>
+                        <span class="badge badge-neutral">Pending · Accepted · Completed</span>
+                    </div>
+                    <button type="button" class="modal-close-btn" onclick="closeSectionModal()" aria-label="Đóng">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <line x1="18" y1="6" x2="6" y2="18" />
+                            <line x1="6" y1="6" x2="18" y2="18" />
+                        </svg>
+                    </button>
+                </div>
+                <div class="modal-body">
+                    <div class="table-wrap table-wrap-modal">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Thời gian</th>
+                                    <th>Mã lệnh</th>
+                                    <th>Loại lệnh</th>
+                                    <th>Trạng thái</th>
+                                    <th>Kết quả / Phản hồi</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tbl-commands-body">
+                                <tr><td colspan="5" class="empty-row">Chưa có lệnh nào</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Panel 3: Alerts & Faults Log -->
+            <div class="modal-panel" data-modal-panel="alerts">
+                <div class="modal-header">
+                    <div class="modal-header-left">
+                        <span class="card-title">
+                            <svg class="title-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                                <line x1="12" y1="8" x2="12" y2="12" />
+                                <line x1="12" y1="16" x2="12.01" y2="16" />
+                            </svg>
+                            <span>Nhật Ký Cảnh Báo &amp; Sự Cố <span class="pin-tag">ALERTS</span></span>
+                        </span>
+                        <span class="badge badge-warn">Tự động phát hiện</span>
+                    </div>
+                    <button type="button" class="modal-close-btn" onclick="closeSectionModal()" aria-label="Đóng">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <line x1="18" y1="6" x2="6" y2="18" />
+                            <line x1="6" y1="6" x2="18" y2="18" />
+                        </svg>
+                    </button>
+                </div>
+                <div class="modal-body">
+                    <div class="table-wrap table-wrap-modal">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Mã sự cố</th>
+                                    <th>Mức độ</th>
+                                    <th>Thời điểm mở</th>
+                                    <th>Thời điểm đóng</th>
+                                    <th>Trạng thái</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tbl-alerts-body">
+                                <tr><td colspan="5" class="empty-row">Hệ thống an toàn, chưa có cảnh báo</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+    <script src="/static/js/app.js"></script>
+</body>
+</html>
