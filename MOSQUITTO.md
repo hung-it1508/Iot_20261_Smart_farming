@@ -1,75 +1,100 @@
-# Smart Gardening với Mosquitto trên Windows
+# Smart Gardening với Mosquitto TLS, HTTPS và Docker Compose
 
-Bản này dựa trên commit f1007ea. FastAPI và Mosquitto chạy ở hai tiến trình riêng trên cùng máy Windows. ESP32-C3 kết nối qua Wi-Fi. Backend chỉ là máy khách MQTT. Khi broker dừng, API vẫn phục vụ lịch sử và tự thử kết nối lại. Lệnh trực tiếp khi mất MQTT trả HTTP 503. Nếu cấu hình hoặc hiệu chuẩn chỉ được lưu trên máy chủ, hãy gửi lại sau khi kết nối phục hồi.
+Nhánh `mosquitto` dùng Mosquitto độc lập qua TLS, tên người dùng, mật khẩu và ACL. ESP32-C3 và backend kiểm tra chứng chỉ broker. Dashboard và API dùng HTTPS. Không có listener MQTT 1883 hoặc HTTP dự phòng.
 
-## So với báo cáo Nhóm 05 tại f1007ea
-
-| Mục báo cáo | Bản gốc | Nhánh mosquitto |
+| Thành phần | Địa chỉ | Phạm vi |
 |---|---|---|
-| 4.3.2 | Dùng broker ngoài khi cổng cục bộ đã có dịch vụ, tự mở broker nhúng khi trống | Chỉ kết nối Mosquitto ngoài, tự thử lại khi mất kết nối |
-| 3.7, 3.8, A.5 | POST telemetry công khai, CORS mở, mật khẩu demo trong JavaScript | POST telemetry yêu cầu X-Device-Token, dashboard cùng nguồn, xác thực Basic bằng thông tin riêng |
-| 6.3, 7.2 | MQTT ẩn danh, Wi-Fi mặc định trong firmware | Tài khoản riêng, ACL theo topic, bỏ thông tin Wi-Fi mặc định |
-| 5.2 | Kiểm thử backend 5/6 do tiêu đề cũ | Sửa kiểm tra tiêu đề và kiểm tra lệnh qua máy khách thiết bị riêng |
+| ESP32 → Mosquitto | IP LAN của máy chủ, TCP 8883 | Mạng LAN dành cho thiết bị |
+| Backend → Mosquitto | `broker:8883` trong Compose, `127.0.0.1:8883` trên máy | MQTT qua TLS |
+| Dashboard, API và SSE | `https://localhost:8000` | Chỉ máy chủ theo mặc định |
+| PostgreSQL 16 | `db:5432` | Nội bộ Compose, volume pgdata |
 
-Đây là phiên bản sau báo cáo. Chưa bật TLS, HTTPS, chưa bổ sung lưu đệm flash, chờ PUBACK chiều lên hay bộ đo SIL. Kết quả chạy thử phần mềm không thay thế kiểm thử phần cứng hoặc vận hành 7 ngày. Không dùng các số liệu cũ làm kết quả đo cho nhánh mới.
+## 1. Chạy trên Docker Desktop
 
-## 1. Chuẩn bị một lần
+Dùng Docker Desktop chế độ Linux containers với Compose v2. Mở PowerShell tại thư mục chứa `compose.yaml`. Dùng `ipconfig` để tìm địa chỉ IPv4 của máy trên cùng mạng với ESP32. Thay `192.168.1.20` bằng địa chỉ đó. Nếu chỉ thử trên PC, có thể dùng `127.0.0.1` và cấp lại chứng chỉ trước khi dùng ESP32.
 
-Dùng Python 3.11 và [Mosquitto cho Windows](https://mosquitto.org/download/). Đã thử với Mosquitto 2.0.22 x64. Cần cả mosquitto.exe và mosquitto_passwd.exe trong C:\Program Files\mosquitto hoặc PATH. Không cần chạy dịch vụ Windows song song. Mở PowerShell ở thư mục chứa broker.py.
+**Lần đầu**, chạy một lần để tạo tài khoản, mật khẩu, chứng chỉ và hai tệp cấu hình firmware. Dịch vụ setup tạo các tệp trên máy, không cần cài Python hay Mosquitto riêng.
 
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
-python broker.py init
+docker compose run --rm --build setup init --ip 192.168.1.20
 ```
 
-Lệnh init tạo ba tệp riêng cho lần triển khai này. Không sao chép .env.example thành .env trước bước init.
+Trên Linux, thêm `--user "$(id -u):$(id -g)"` trước `setup` để tệp thuộc về người dùng hiện tại. Nếu đã dùng bản cũ, xem mục 2 và bỏ qua init.
 
-- `.env` chứa thông tin MQTT của backend_service và mật khẩu dashboard BASIC_AUTH_PASSWORD và TELEMETRY_TOKEN cho cầu nối USB.
-- `firmware/smart_gardening_firmware/mqtt_local.h` chứa mật khẩu MQTT của esp32-01.
-- `infra/mosquitto/config/passwd` chứa mật khẩu đã băm bằng mosquitto_passwd.
+**Khởi động và kiểm tra**
 
-Giữ kín cả ba tệp và bản firmware đã biên dịch. Init từ chối ghi đè. Nếu cần tạo lại, sao lưu và chuyển cả ba ra nơi riêng trước khi chạy init, rồi nạp lại firmware. Biến môi trường hệ thống được ưu tiên hơn .env.
+```powershell
+docker compose up --build -d --wait
+docker compose ps
+curl.exe --cacert infra/mosquitto/config/tls/ca.crt https://localhost:8000/api/v1/health
+```
 
-Nếu chuyển từ bản cũ, dùng một thư mục mới để tránh ghi đè cấu hình. Thay mật khẩu Wi-Fi và mọi mật khẩu đã từng đưa lên GitHub nếu chúng vẫn được dùng. Lịch sử Git và NVS trên bo mạch vẫn có thể giữ thông tin cũ. Không đưa .env, mqtt_local.h, passwd hoặc firmware đã biên dịch vào commit.
+Chờ ba dịch vụ healthy. Kết quả health cần có `mqtt_connected=true`, `mqtt_tls=true` và `mqtt_port=8883`. Health phản ánh kết nối backend đến broker. Kiểm tra số đo mới trên dashboard để xác nhận thiết bị hoạt động.
 
-## 2. Mỗi lần chạy
+Mở [dashboard](https://localhost:8000/) hoặc [Swagger UI](https://localhost:8000/docs). Chứng chỉ do CA riêng của lần triển khai ký. Để trình duyệt tin cậy, chỉ dùng `infra/mosquitto/config/tls/ca.crt` do chính bạn vừa tạo, sau khi kiểm tra nguồn gốc. Nếu chưa cấu hình tin cậy trong trình duyệt, kiểm tra bằng curl với `--cacert`. Không bỏ qua cảnh báo chứng chỉ. Tài khoản điều khiển là `BASIC_AUTH_USERNAME` và `BASIC_AUTH_PASSWORD` trong .env.
 
-Ở cửa sổ PowerShell thứ nhất, chạy `python broker.py start`. Giữ cửa sổ này mở. Ở cửa sổ thứ hai, cùng thư mục, chạy `.\.venv\Scripts\python.exe run_backend.py`.
+```powershell
+docker compose logs --tail 80 backend broker db
+docker compose down
+```
 
-Mở [health](http://127.0.0.1:8000/api/v1/health). `mqtt_connected: true` cho biết backend đã kết nối broker. Mở [dashboard](http://127.0.0.1:8000/) để kiểm tra dữ liệu mới từ ESP32. Khi trình duyệt hỏi tài khoản điều khiển, dùng admin và BASIC_AUTH_PASSWORD trong .env. Dashboard mặc định chỉ mở trên máy này. Ctrl+C ở từng cửa sổ để dừng.
+`down` giữ volume PostgreSQL. Không thêm `-v` nếu muốn giữ dữ liệu. Không chạy Mosquitto và backend bản trực tiếp cùng lúc với Compose trên cùng cổng.
 
-## 3. Nạp firmware
+## 2. Nâng cấp bản cũ, đổi IP hoặc gia hạn
 
-Cần nạp lại vì firmware cũ không gửi tên tài khoản và mật khẩu MQTT. Dùng Arduino IDE mở firmware/smart_gardening_firmware/smart_gardening_firmware.ino, chọn XIAO ESP32C3, bật USB CDC On Boot. Hoặc chạy `pio run -d firmware -t upload` với PlatformIO. Giữ DEVICE_ID là esp32-01.
+Bản trước TLS đã tạo `.env`, `firmware/smart_gardening_firmware/mqtt_local.h` và `infra/mosquitto/config/passwd`. Sao lưu chúng và dữ liệu trước khi chuyển. Chạy lệnh sau tại thư mục có ba tệp đó. Với bản đang chạy, dừng dịch vụ trước khi thay chứng chỉ.
 
-Chạy `ipconfig` trên PC, lấy IPv4 của card Wi-Fi cùng mạng 2,4 GHz với ESP32. Trong Serial Monitor 115200 baud, chọn Newline, gửi từng dòng sau với giá trị thật. IP dưới đây chỉ là ví dụ.
+```powershell
+docker compose down
+docker compose run --rm --build setup tls --ip 192.168.1.20
+docker compose up --build -d --wait
+```
+
+Lệnh `tls` giữ các mật khẩu hiện tại, thêm mật khẩu PostgreSQL nếu thiếu, đặt cổng 8883 và tạo CA, chứng chỉ cùng `mqtt_ca.h` mới. Khóa ký CA không lưu trên đĩa. Chứng chỉ máy chủ có hạn 365 ngày. Mỗi lần cấp lại phải cập nhật CA phía máy khách, biên dịch và nạp lại ESP32. Nên cố định IP máy chủ trong DHCP.
+
+Compose dùng PostgreSQL với tài khoản ứng dụng riêng. CSDL SQLite cũ không tự chuyển sang PostgreSQL. Muốn dùng tiếp dữ liệu SQLite, chọn mục 4 và chạy từ thư mục chứa CSDL cũ. Hai mật khẩu PostgreSQL trong .env phải khớp volume đã khởi tạo, thay .env không đổi mật khẩu trong PostgreSQL.
+
+## 3. ESP32-C3
+
+Mở `firmware/smart_gardening_firmware/smart_gardening_firmware.ino` trong Arduino IDE với board XIAO ESP32C3, bật USB CDC On Boot. Hoặc dùng `pio run -d firmware -t upload`. Biên dịch sau khi setup đã tạo `mqtt_local.h` và `mqtt_ca.h`. Firmware bản cũ chỉ dùng TCP nên cần nạp lại.
+
+Serial Monitor 115200 baud, Newline. Thay tên Wi-Fi, mật khẩu và IP mẫu.
 
 ```text
 WIFISSID Ten WiFi
 WIFIPASS MatKhauWiFi
 BROKER 192.168.1.20
+NETINFO
 ```
 
-Địa chỉ lưu trong NVS. ESP32 dùng IP LAN của PC. Backend trên cùng PC dùng 127.0.0.1. Kiểm tra log kết nối MQTT trên Serial và số đo mới trên dashboard. Mở TCP 1883 trong firewall chỉ cho mạng riêng cần dùng. MQTT cổng 1883 chưa có TLS, chỉ dùng trên LAN tin cậy, không chuyển tiếp cổng ra Internet.
+NVS có thể giữ địa chỉ IP cũ. Lệnh BROKER phải khớp IP trên chứng chỉ. Firmware luôn dùng cổng 8883 và chờ đồng bộ giờ NTP trước khi thực hiện TLS. Nếu NTP chưa đồng bộ, kiểm tra DNS và kết nối tới máy chủ NTP, đặc biệt khi demo bằng điểm phát không có Internet. Nếu TLS thất bại, kiểm tra IP, CA, ngày giờ máy chủ và cổng TCP 8883 trên mạng riêng. Không dùng `setInsecure`.
 
-## 4. Chẩn đoán và kiểm thử
+## 4. Chạy trực tiếp trên Windows với SQLite
 
-- Cổng 1883 bận khi start. Kiểm tra `Get-NetTCPConnection -LocalPort 1883 -State Listen` và `Get-Service mosquitto`. Chỉ dùng một broker với đúng cấu hình dự án. Bản backend cũ hoặc dịch vụ Windows mặc định có thể đã chiếm cổng.
-- CONNACK 4/5. Kiểm tra đã nạp đúng firmware sau init và đang chạy cấu hình từ broker.py. Nếu chỉ ESP32 mất kết nối, kiểm tra IP, firewall và chế độ chặn các máy cùng Wi-Fi giao tiếp với nhau.
-- Mosquitto cho phép esp32-01 ghi telemetry, status, ack và đọc command trong garden/esp32-01/. Backend có quyền chiều ngược lại. Giữ nguyên JSON, QoS 1 và LWT. Dữ liệu lâu dài nằm trong SQLite. Broker không ghi phiên xuống đĩa. Backend vẫn lọc dữ liệu SIMULATED như bản gốc.
-- Để thử không cần mạch, chạy các lệnh dưới đây. Hai script tạo Mosquitto trên loopback cổng ngẫu nhiên với tài khoản và SQLite tạm. Lệnh STOP chỉ gửi đến máy khách thử nghiệm. Chúng kiểm tra kết nối khi broker mở sau backend, dữ liệu cảm biến, cảnh báo, lệnh, ACK và SSE.
+Cài Python 3.11 và [Mosquitto](https://mosquitto.org/download/) gồm mosquitto.exe và mosquitto_passwd.exe trong PATH hoặc C:\Program Files\mosquitto. Dùng thư mục gốc của dự án.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r backend/requirements.txt
+.\.venv\Scripts\python.exe broker.py init --ip 192.168.1.20
+.\.venv\Scripts\python.exe broker.py start
+```
+
+Thay `init` bằng `tls` khi chuyển từ bản cũ. Nếu đã tạo cấu hình bằng Docker thì bỏ qua bước tạo lại. Mở cửa sổ PowerShell thứ hai và chạy `.\.venv\Scripts\python.exe run_backend.py`. Kiểm tra HTTPS như mục 1. Dùng Ctrl+C ở mỗi cửa sổ để dừng.
+
+Cầu nối Serial tùy chọn cần `pip install -r scripts/requirements.txt` trong môi trường ảo. Chạy `python scripts/serial_to_backend_bridge.py` để chuyển số đo REAL qua HTTPS với X-Device-Token từ .env. Mặc định cầu nối không chuyển lệnh. Không chạy song song hai máy khách đóng vai cùng một ESP32.
+
+## 5. Kiểm thử và phạm vi
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest tests -q
-.\.venv\Scripts\python.exe scripts\test_step3_backend.py
-.\.venv\Scripts\python.exe scripts\test_realtime_sse.py
+node --test tests/dashboard.test.cjs
+.\.venv\Scripts\python.exe scripts/test_step3_backend.py
+.\.venv\Scripts\python.exe scripts/test_realtime_sse.py
 ```
 
-## 5. Cầu nối USB và HTTP
+Hai script tạo Mosquitto TLS trên loopback, dùng chứng chỉ và SQLite tạm. Chúng kiểm tra sai tên máy chủ, đăng nhập ẩn danh, ACL, telemetry, lệnh STOP, ACK và SSE. GitHub Actions kiểm tra Compose trên Ubuntu, xác thực HTTPS, kết nối MQTT của backend và bản ghi thiết bị trong PostgreSQL.
 
-Cài thêm thư viện bằng `python -m pip install -r scripts/requirements.txt` trong môi trường ảo. Chạy `python scripts/serial_to_backend_bridge.py`. Mặc định chỉ chuyển số đo REAL qua HTTP đến máy cục bộ. Script tự đọc TELEMETRY_TOKEN từ .env để gửi trong header X-Device-Token. Token chỉ áp dụng cho esp32-01. Các ứng dụng HTTP cũ cũng cần gửi header này và dùng device_id khớp URL.
+So với báo cáo tại f1007ea, nhánh này bổ sung TLS, HTTPS, ACL, token nạp số đo, PostgreSQL và Compose. Xác thực MQTT dùng mật khẩu qua TLS một chiều, chưa dùng mTLS. PostgreSQL chỉ mở trong mạng nội bộ Compose, chưa bật TLS cho kết nối CSDL. Chưa thay đổi cơ chế chờ PUBACK, lưu đệm flash hay kiểm thử vận hành 7 ngày. Cần đo lại trên mạch thật.
 
-Nếu dùng chuyển tiếp lệnh USB, đặt biến môi trường MQTT_DEVICE_PASSWORD bằng mật khẩu thiết bị trên máy thử. Tránh chạy đồng thời cầu nối hai chiều và ESP32 nối MQTT trực tiếp. Phản hồi từ cầu nối không xác nhận phần cứng đã thực thi. Ưu tiên ESP32 kết nối MQTT trực tiếp để kiểm tra ACK.
-
-API đọc vẫn công khai trên địa chỉ bind. Giữ APP_HOST=127.0.0.1 khi chỉ dùng trên máy chủ. Nếu mạng không tin cậy, cần triển khai TLS cho cả broker và firmware, cùng HTTPS cho dashboard trước khi mở rộng truy cập.
+Giữ kín .env, passwd, khóa máy chủ, mqtt_local.h và firmware đã biên dịch. Không chia sẻ đầu ra đầy đủ của `docker compose config` vì có thể chứa mật khẩu. Git bỏ qua các tệp tạo riêng. Nếu mật khẩu cũ từng được đưa lên GitHub, hãy thay chúng trước khi triển khai.
