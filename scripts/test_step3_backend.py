@@ -22,11 +22,8 @@ if hasattr(sys.stdout, "reconfigure"):
 # Đảm bảo import được package backend
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-from fastapi.testclient import TestClient
+from local_broker import isolated_broker
 from sqlalchemy import inspect
-from backend.app.main import app
-from backend.app.database import engine
-from backend.app.services.mqtt_service import mqtt_service
 
 
 def run_step3_verification():
@@ -34,9 +31,8 @@ def run_step3_verification():
     print(" BẮT ĐẦU KIỂM THỬ TỰ ĐỘNG BƯỚC 3 (BACKEND + 7-TABLE DB + MQTT BROKER)")
     print("======================================================================")
 
-    with TestClient(app) as client:
-        # Chờ 0.5s để MQTT Subscriber kết nối vào Embedded Broker trên cổng 1883
-        time.sleep(0.5)
+    with isolated_broker() as (client, device, commands):
+        from backend.app.database import engine
 
         # 1. Kiểm tra đủ 7 bảng trong CSDL theo ERD đề cương
         inspector = inspect(engine)
@@ -58,7 +54,7 @@ def run_step3_verification():
         assert r_health.status_code == 200
         health_data = r_health.json()
         assert health_data["mqtt_connected"] is True
-        print(f"[PASS 2/6] FastAPI Health OK & Embedded MQTT Broker đang hoạt động trên cổng {health_data['mqtt_port']}")
+        print(f"[PASS 2/6] FastAPI Health OK & Mosquitto đang hoạt động trên cổng {health_data['mqtt_port']}")
 
         # 3. Kiểm tra Hồi tố suy diễn thời gian (Retroactive Time Inference) & Khử trùng (Deduplication)
         boot_id = int(time.time()) % 100000
@@ -87,11 +83,11 @@ def run_step3_verification():
                 "safety_flags": ["LOW_WATER"],
             },
         }
-        mqtt_service.client.publish("garden/esp32-01/telemetry", json.dumps(sample_1), qos=1)
+        device.publish("garden/esp32-01/telemetry", json.dumps(sample_1), qos=1)
         time.sleep(0.25)
 
         # Gửi LẶP LẠI y hệt mẫu seq=1 để kiểm chứng chống trùng (F2 & N2)
-        mqtt_service.client.publish("garden/esp32-01/telemetry", json.dumps(sample_1), qos=1)
+        device.publish("garden/esp32-01/telemetry", json.dumps(sample_1), qos=1)
         time.sleep(0.25)
 
         # Mẫu seq=2: Thiết bị đã đồng bộ được NTP ở uptime_ms=10,000 -> Suy ngược lại measured_at cho seq=1!
@@ -120,7 +116,7 @@ def run_step3_verification():
                 "safety_flags": [],
             },
         }
-        mqtt_service.client.publish("garden/esp32-01/telemetry", json.dumps(sample_2), qos=1)
+        device.publish("garden/esp32-01/telemetry", json.dumps(sample_2), qos=1)
         time.sleep(0.3)
 
         # Kiểm tra dữ liệu Telemetry & Metrics
@@ -153,12 +149,13 @@ def run_step3_verification():
         r_cmd = client.post(
             "/api/v1/devices/esp32-01/commands",
             json={"type": "STOP", "payload": {}},
-            auth=("admin", "smartgarden123"),
+            auth=("admin", os.environ["BASIC_AUTH_PASSWORD"]),
         )
         assert r_cmd.status_code == 200
         cmd_id = r_cmd.json()["command"]["id"]
         assert r_cmd.json()["command"]["status"] == "PENDING"
 
+        assert json.loads(commands.get(timeout=3))["cmd_id"] == cmd_id
         # Giả lập ESP32 gửi bản tin ACK COMPLETED qua MQTT
         ack_msg = {
             "cmd_id": cmd_id,
@@ -171,7 +168,7 @@ def run_step3_verification():
             "pump_output_on": False,
             "control_mode": "DISABLED",
         }
-        mqtt_service.client.publish("garden/esp32-01/ack", json.dumps(ack_msg), qos=1)
+        device.publish("garden/esp32-01/ack", json.dumps(ack_msg), qos=1)
         time.sleep(0.25)
 
         r_cmd_check = client.get(f"/api/v1/devices/esp32-01/commands/{cmd_id}")
@@ -185,7 +182,7 @@ def run_step3_verification():
 
         r_ui = client.get("/")
         assert r_ui.status_code == 200
-        assert "SMART GARDENING IOT SYSTEM" in r_ui.text
+        assert "<title>Smart Gardening Console" in r_ui.text
 
         r_css = client.get("/static/css/styles.css")
         assert r_css.status_code == 200

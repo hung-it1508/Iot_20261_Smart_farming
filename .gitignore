@@ -4,6 +4,11 @@ __pycache__/
 .pytest_cache/
 .venv/
 venv/
+.pio/
+mqtt_local.h
+infra/mosquitto/config/**/passwd
+infra/mosquitto/config/passwd
+mosquitto.db*
 
 # Local configuration and runtime database
 .env

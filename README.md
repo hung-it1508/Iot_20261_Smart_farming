@@ -6,6 +6,10 @@
 
 ---
 
+## Phiên bản Mosquitto
+
+**[Hướng dẫn chạy trên Windows](MOSQUITTO.md)**. Chạy `python broker.py init` trước khi biên dịch firmware. Bản này dùng một broker độc lập, không tự mở broker nhúng.
+
 ## 1. Cấu trúc thư mục dự án (Monorepo Structure)
 
 ```text
@@ -21,7 +25,7 @@ c:\IOT\
 ├── backend\                               # FastAPI + Pydantic + SQLAlchemy (SQLite WAL / PostgreSQL)
 ├── frontend\                              # Web Dashboard (Real-time Monitoring, Charts, Remote Control)
 ├── infra\
-│   └── mosquitto\                         # Cấu hình Mosquitto MQTT Broker, ACL & TLS Certs
+│   └── mosquitto\                         # Cấu hình Mosquitto MQTT Broker, ACL (LAN, chưa bật TLS)
 ├── scripts\                               # Công cụ Simulator & Scripts đo kiểm N1, N2, N3, N4, N5
 ├── .env.example                           # Mẫu cấu hình biến môi trường
 └── PhamQuangTrung.pdf                     # Tài liệu đề cương gốc của nhóm
@@ -43,7 +47,7 @@ c:\IOT\
 
 ## 3. Hướng dẫn chạy Bước 1 (Kiểm tra phần cứng & Hiệu chuẩn trên XIAO ESP32-C3)
 
-1. Mở thư mục `c:\IOT\firmware` bằng **VS Code + PlatformIO** (hoặc copy nội dung `src/main.cpp` và `include/pins_config.h` vào Arduino IDE, chọn board **Seeed XIAO ESP32C3**, bật `USB CDC On Boot: "Enabled"`).
+1. Mở thư mục `c:\IOT\firmware` bằng **VS Code + PlatformIO** (hoặc mở `smart_gardening_firmware/smart_gardening_firmware.ino` bằng Arduino IDE, chọn board **Seeed XIAO ESP32C3**, bật `USB CDC On Boot: "Enabled"`).
 2. Biên dịch và nạp code lên XIAO ESP32-C3:
    ```powershell
    pio run -t upload -t monitor
@@ -52,6 +56,6 @@ c:\IOT\
    - `H`: Xem hướng dẫn và trạng thái chân.
    - `D`: Lưu giá trị `mV` hiện tại của cảm biến đất làm mốc **KHÔ (`0%`)** vào bộ nhớ NVS.
    - `W`: Nhúng cảm biến vào đất ướt/nước và bấm `W` để lưu mốc **ƯỚT (`100%`)** vào bộ nhớ NVS.
-   - `P`: Thử bật máy bơm `2 giây` rồi tự ngắt (chỉ cho phép khi phao báo đủ nước).
+   - `P`: Thử bật máy bơm `5 giây` rồi tự ngắt (chỉ cho phép khi phao báo đủ nước).
    - `T`: Thử bài test an toàn **N4** (yêu cầu bơm chạy 15s nhưng bộ định thời phần cứng độc lập tự cắt ở đúng `10.0s`).
    - `S`: **STOP khẩn cấp** – Ngắt bơm ngay lập tức.

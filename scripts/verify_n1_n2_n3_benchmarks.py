@@ -161,6 +161,9 @@ def run_benchmarks(args):
                          client_id=f'bench_{args.device_id}_{boot_id}')
     client.will_set(f'garden/{args.device_id}/status', json.dumps({'online': False}), qos=1, retain=True)
 
+    if os.getenv("MQTT_DEVICE_PASSWORD"):
+        client.username_pw_set(args.device_id, os.environ["MQTT_DEVICE_PASSWORD"])
+
     def on_connect(node, userdata, flags, reason_code, properties=None):
         if reason_code == 0:
             node.publish(f'garden/{args.device_id}/status', json.dumps({'online': True}), qos=1, retain=True)
@@ -254,7 +257,7 @@ def parse_args():
     parser.add_argument('--trials', type=int, default=20)
     parser.add_argument('--output-dir', type=Path, default=ROOT / 'docs' / 'benchmark_runs')
     parser.add_argument('--username', default=os.getenv('SMART_GARDEN_USERNAME', 'admin'))
-    parser.add_argument('--password', default=os.getenv('SMART_GARDEN_PASSWORD', 'smartgarden123'))
+    parser.add_argument('--password', default=os.getenv('SMART_GARDEN_PASSWORD', ''))
     args = parser.parse_args()
     if args.samples < 1 or args.trials < 1:
         parser.error('--samples and --trials must be positive')

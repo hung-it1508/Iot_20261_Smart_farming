@@ -156,7 +156,7 @@ void printHelpMenu() {
     Serial.println(" [1] CAU HINH WI-FI & MQTT BROKER (Luu vao Flash NVS - Khong can nap lai code!):");
     Serial.println("   WIFISSID <Ten_WiFi_2.4GHz>  (Vi du: WIFISSID MyHome2.4G)");
     Serial.println("   WIFIPASS <Mat_Khau_WiFi>    (Vi du: WIFIPASS 12345678)");
-    Serial.println("   BROKER <IP_May_Tinh>        (Mac dinh: 192.168.1.6)");
+    Serial.println("   BROKER <IP_May_Tinh>        (Mosquitto LAN, port 1883)");
     Serial.println("   NETOFF                      (Gia lap mat Wi-Fi de test bo dem Offline N2)");
     Serial.println("   NETON                       (Khoi phuc Wi-Fi de xem gui bu du lieu N2)");
     Serial.println("   NETINFO                     (Xem SSID, Broker IP & trang thai Wi-Fi/MQTT)");

@@ -44,7 +44,8 @@ class MqttService:
 
     def start(self):
         try:
-            self.client.connect(self.host, self.port, keepalive=30)
+            self.client.reconnect_delay_set(min_delay=1, max_delay=15)
+            self.client.connect_async(self.host, self.port, keepalive=30)
             self.client.loop_start()
             logger.info("MQTT Backend client connecting to %s:%d...", self.host, self.port)
         except Exception as exc:
@@ -52,18 +53,25 @@ class MqttService:
 
     def stop(self):
         try:
-            self.client.loop_stop()
             self.client.disconnect()
+            self.client.loop_stop()
+            self.connected = False
         except Exception:
             pass
 
     def publish_command(self, device_id: str, command_dict: Dict[str, Any]) -> bool:
+        if not self.connected:
+            return False
         topic = f"garden/{device_id}/command"
         payload_str = json.dumps(command_dict)
         info = self.client.publish(topic, payload=payload_str, qos=1, retain=False)
         return info.rc == mqtt.MQTT_ERR_SUCCESS
 
     def _on_connect(self, client, userdata, flags, reason_code, properties=None):
+        if reason_code != 0:
+            self.connected = False
+            logger.error("Mosquitto rejected connection: %s", reason_code)
+            return
         self.connected = True
         logger.info("MQTT Backend client connected (rc=%s). Subscribing to garden/+/#", reason_code)
         client.subscribe("garden/+/telemetry", qos=1)
@@ -88,6 +96,10 @@ class MqttService:
             data = json.loads(raw_text)
         except Exception as exc:
             logger.warning("Invalid JSON on topic %s: %s", topic, exc)
+            return
+
+        if not isinstance(data, dict) or data.get("device_id", device_id) != device_id:
+            logger.warning("Invalid payload or device mismatch on %s", topic)
             return
 
         with SessionLocal() as db:

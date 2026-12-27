@@ -443,8 +443,13 @@ def process_command_ack(db: Session, ack: CommandAckPayload) -> Optional[Command
         logger.warning("Received ACK for unknown cmd_id=%s", ack.cmd_id)
         return None
 
-    # Nếu lệnh đã ở trạng thái kết thúc (COMPLETED / REJECTED) thì không hạ cấp về ACCEPTED
-    if cmd.status in ("COMPLETED", "REJECTED") and ack.status == "ACCEPTED":
+    if ack.device_id != cmd.device_id:
+        logger.warning("Ignoring ACK from a different device")
+        return None
+    if cmd.type != "STOP" and cmd.target_boot_id is not None and ack.boot_id != cmd.target_boot_id:
+        logger.warning("Ignoring ACK from a different boot")
+        return None
+    if cmd.status in ("COMPLETED", "REJECTED"):
         return cmd
 
     cmd.status = ack.status

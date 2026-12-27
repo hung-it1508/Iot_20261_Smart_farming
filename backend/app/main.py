@@ -2,7 +2,7 @@
 FastAPI Main Application - Smart Gardening Backend (Bước 3 / Phase 3).
 Tích hợp:
 - 7 bảng CSDL chuẩn ERD (SQLite WAL mode / PostgreSQL).
-- Embedded MQTT v3.1.1 Broker (tự động chạy trên cổng 1883 nếu chưa bật Mosquitto ngoài).
+- Mosquitto MQTT v3.1.1 bên ngoài.
 - MQTT Subscriber/Publisher (Telemetry, Command, ACK, Status LWT).
 - Khử trùng lặp UNIQUE(device_id, boot_id, seq) và suy diễn thời gian measured_at (INFERRED).
 - REST API cho Dashboard, Quản lý lệnh, Cảnh báo, Thống kê N1-N5 và Xuất file CSV (F6).
@@ -21,13 +21,12 @@ from typing import Any, Dict, List, Optional
 from pathlib import Path
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.encoders import jsonable_encoder
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .auth import verify_operator_auth
+from .auth import validate_configuration, verify_device_token, verify_operator_auth
 from .database import Base, SessionLocal, engine, get_db
 from .models import Alert, Command, Device, IrrigationConfigModel, PumpEvent, Telemetry, utc_now
 from .schemas import (
@@ -37,7 +36,6 @@ from .schemas import (
     SoilCalibrationRequest,
     TelemetryIngestPayload,
 )
-from .services.embedded_mqtt_broker import EmbeddedMqttBroker
 from .services.ingestion_service import (
     build_device_summary_dict,
     compute_reliability_metrics,
@@ -73,11 +71,6 @@ def _format_vn_iso(dt: Optional[datetime]) -> str:
         dt = dt.replace(tzinfo=timezone.utc)
     return dt.astimezone(VN_TZ).isoformat()
 
-embedded_broker = EmbeddedMqttBroker(
-    host="0.0.0.0",
-    port=int(os.getenv("MQTT_BROKER_PORT", "1883")),
-)
-
 
 async def _device_and_command_worker(stop_event: asyncio.Event):
     while not stop_event.is_set():
@@ -109,6 +102,7 @@ async def _device_and_command_worker(stop_event: asyncio.Event):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    validate_configuration()
     # 1. Tạo toàn bộ 7 bảng CSDL theo ERD
     Base.metadata.create_all(bind=engine)
     with SessionLocal() as db:
@@ -120,10 +114,7 @@ async def lifespan(app: FastAPI):
     # 2. Gắn event loop cho RealtimeHub để đẩy SSE tức thì
     realtime_hub.bind_loop(asyncio.get_running_loop())
 
-    # 3. Khởi chạy Embedded MQTT Broker trên cổng 1883 nếu máy chưa bật Mosquitto
-    await embedded_broker.start_if_needed()
-
-    # 4. Kết nối MQTT Subscriber/Publisher của Backend
+    # Mosquitto chạy độc lập với API.
     mqtt_service.start()
 
     # 5. Khởi chạy worker quét lệnh quá hạn và kiểm tra trạng thái thiết bị thời gian thực
@@ -136,7 +127,6 @@ async def lifespan(app: FastAPI):
     realtime_hub.shutdown()
     worker_task.cancel()
     mqtt_service.stop()
-    await embedded_broker.stop()
 
 
 app = FastAPI(
@@ -144,14 +134,6 @@ app = FastAPI(
     description="Backend FastAPI + SQLite/PostgreSQL 7 bảng + MQTT cho dự án Smart Gardening (Nhóm 05 - ĐHBK Hà Nội)",
     version="1.0.0",
     lifespan=lifespan,
-)
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
 )
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent.parent / "frontend"
@@ -184,7 +166,9 @@ def health_check():
     return {
         "status": "ok",
         "mqtt_connected": mqtt_service.connected,
-        "mqtt_port": embedded_broker.port,
+        "mqtt_port": mqtt_service.port,
+        "mqtt_host": mqtt_service.host,
+        "mqtt_mode": "external",
         "default_device_id": DEFAULT_DEVICE_ID,
     }
 
@@ -282,6 +266,7 @@ def get_telemetry_history(
 def post_telemetry_http(
     device_id: str,
     payload: TelemetryIngestPayload,
+    _device: None = Depends(verify_device_token),
     db: Session = Depends(get_db),
 ):
     """Endpoint hỗ trợ nạp Telemetry qua HTTP từ phần cứng hoặc USB-Serial Bridge (chỉ nhận source='REAL')."""
@@ -290,7 +275,8 @@ def post_telemetry_http(
             status_code=400,
             detail="Hệ thống chỉ nhận dữ liệu thật từ thiết bị (source='REAL'). Các kịch bản giả lập bị từ chối."
         )
-    payload.device_id = device_id
+    if payload.device_id != device_id:
+        raise HTTPException(400, "Device ID mismatch")
     payload.source = "REAL"
     row, is_dup = ingest_telemetry(db, payload)
     return {
@@ -313,8 +299,10 @@ def send_device_command(
     """
     Gửi lệnh điều khiển xuống ESP32 qua MQTT (`STOP`, `SET_MODE`, `PUMP_ON`, `PUMP_OFF`, `UPDATE_CONFIG`).
     Chỉ thiết bị phần cứng thật mới tiếp nhận và phản hồi ACK. Không dùng ACK giả lập.
-    Yêu cầu xác thực HTTP Basic (Mặc định: `admin` / `smartgarden123`).
+    Yêu cầu xác thực HTTP Basic.
     """
+    if not mqtt_service.connected:
+        raise HTTPException(503, "Mất kết nối Mosquitto. Chưa gửi lệnh.")
     dev = db.get(Device, device_id)
     cmd, mqtt_dict = create_command_record(db, device_id, req, username=username)
     published = mqtt_service.publish_command(device_id, mqtt_dict)
@@ -326,8 +314,9 @@ def send_device_command(
         "mqtt_published": published,
         "device_connected": is_online,
         "note": "Lệnh đã được phát qua MQTT. Đang chờ phản hồi ACK từ phần cứng ESP32."
-        if is_online
-        else "Thiết bị chưa được kết nối! Lệnh đang chờ trong hàng đợi và sẽ tự động timeout nếu không có thiết bị thật nhận.",
+        if published and is_online
+        else "Không phát được lệnh qua MQTT." if not published
+        else "Thiết bị chưa được kết nối! Lệnh sẽ hết hạn nếu không có ACK.",
     }
 
 
@@ -403,7 +392,7 @@ def update_irrigation_config(
         },
     )
     cmd, mqtt_dict = create_command_record(db, device_id, cmd_req, username=username)
-    mqtt_service.publish_command(device_id, mqtt_dict)
+    published = mqtt_service.publish_command(device_id, mqtt_dict)
     emit_device_realtime_update(db, device_id, "config")
 
     return {
@@ -420,6 +409,7 @@ def update_irrigation_config(
             "max_continuous_ms": cfg.max_continuous_ms,
             "version": cfg.version,
         },
+        "mqtt_published": published,
         "sync_command": _serialize_command(cmd),
     }
 
@@ -537,7 +527,7 @@ def calibrate_soil_sensor(
         },
     )
     cmd, mqtt_dict = create_command_record(db, device_id, cmd_req, username=username)
-    mqtt_service.publish_command(device_id, mqtt_dict)
+    published = mqtt_service.publish_command(device_id, mqtt_dict)
     emit_device_realtime_update(db, device_id, "config")
 
     return {
@@ -548,6 +538,7 @@ def calibrate_soil_sensor(
             "wet_mv": new_wet,
         },
         "updated_moisture_pct": latest_tel.soil_moisture_index if latest_tel is not None else None,
+        "mqtt_published": published,
         "sync_command": _serialize_command(cmd),
     }
 

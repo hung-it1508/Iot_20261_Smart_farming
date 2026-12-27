@@ -12,10 +12,7 @@ Verifies:
 
 import json
 import os
-import shutil
-import socket
 import sys
-import tempfile
 import threading
 import time
 from datetime import datetime, timezone
@@ -24,26 +21,9 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
 
 
-def _find_free_port() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind(("127.0.0.1", 0))
-        return int(s.getsockname()[1])
-
-
-_TEST_MQTT_PORT = _find_free_port()
-_TMP_DIR = tempfile.mkdtemp(prefix="sg_sse_test_")
-_TEST_DB_PATH = os.path.join(_TMP_DIR, "test_sse.db")
-
-# Configure isolated broker & DB before importing backend modules
-os.environ["MQTT_BROKER_PORT"] = str(_TEST_MQTT_PORT)
-os.environ["DATABASE_URL"] = f"sqlite:///{_TEST_DB_PATH}"
-
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-from fastapi.testclient import TestClient
-from backend.app.database import engine
-from backend.app.main import app
-from backend.app.services.mqtt_service import mqtt_service
+from local_broker import isolated_broker, wait_for
 from backend.app.services.realtime_hub import realtime_hub
 
 
@@ -58,7 +38,7 @@ def _iter_sse_events(resp):
 
 def run_sse_verification():
     print("======================================================================")
-    print(f" ISOLATED REAL-TIME SSE VERIFICATION (MQTT port={_TEST_MQTT_PORT})")
+    print(f" ISOLATED REAL-TIME SSE VERIFICATION")
     print("======================================================================")
 
     watchdog = threading.Timer(8.0, realtime_hub.shutdown)
@@ -67,7 +47,7 @@ def run_sse_verification():
 
     try:
         t_enter = time.perf_counter()
-        with TestClient(app) as client:
+        with isolated_broker() as (client, device, commands):
             time.sleep(0.4)
 
             # Check 1: Initial SSE snapshot
@@ -87,10 +67,9 @@ def run_sse_verification():
             # Check 2: MQTT -> SSE Low-Water Push & Stale tank_ok Normalization
             boot_id = (int(time.time()) % 100000) + 101
             mqtt_timing = {}
-            snap_ready_2 = threading.Event()
 
             def _publish_low_water_mqtt():
-                assert snap_ready_2.wait(timeout=3.0), "Timed out waiting for Check 2 SSE snapshot"
+                wait_for(lambda: realtime_hub.has_subscribers("esp32-01"))
                 time.sleep(0.05)
                 payload = {
                     "device_id": "esp32-01",
@@ -117,7 +96,7 @@ def run_sse_verification():
                     },
                 }
                 mqtt_timing["t0"] = time.perf_counter()
-                mqtt_service.client.publish("garden/esp32-01/telemetry", json.dumps(payload), qos=1)
+                device.publish("garden/esp32-01/telemetry", json.dumps(payload), qos=1)
 
             pub_thread = threading.Thread(target=_publish_low_water_mqtt, daemon=True)
             pub_thread.start()
@@ -129,7 +108,6 @@ def run_sse_verification():
                     events_2.append(evt)
                     if len(events_2) == 1:
                         assert evt["event"] == "snapshot"
-                        snap_ready_2.set()
                     elif len(events_2) == 2:
                         mqtt_timing["t1"] = time.perf_counter()
                         break
@@ -155,12 +133,11 @@ def run_sse_verification():
 
             # Check 3: HTTP Bridge POST -> SSE Recovery Push
             http_timing = {}
-            snap_ready_3 = threading.Event()
             post_errors = []
 
             def _post_recovery_http():
                 try:
-                    assert snap_ready_3.wait(timeout=3.0), "Timed out waiting for Check 3 SSE snapshot"
+                    wait_for(lambda: realtime_hub.has_subscribers("esp32-01"))
                     time.sleep(0.05)
                     recovery_payload = {
                         "device_id": "esp32-01",
@@ -187,7 +164,8 @@ def run_sse_verification():
                         },
                     }
                     http_timing["t0"] = time.perf_counter()
-                    res = client.post("/api/v1/devices/esp32-01/telemetry", json=recovery_payload)
+                    res = client.post("/api/v1/devices/esp32-01/telemetry", json=recovery_payload,
+                                      headers={"X-Device-Token": os.environ["TELEMETRY_TOKEN"]})
                     assert res.status_code == 200, f"HTTP POST failed: {res.status_code} {res.text}"
                 except Exception as exc:
                     post_errors.append(exc)
@@ -202,7 +180,6 @@ def run_sse_verification():
                     events_3.append(evt)
                     if len(events_3) == 1:
                         assert evt["event"] == "snapshot"
-                        snap_ready_3.set()
                     elif len(events_3) == 2:
                         http_timing["t1"] = time.perf_counter()
                         break
@@ -233,8 +210,7 @@ def run_sse_verification():
         print("======================================================================")
     finally:
         watchdog.cancel()
-        engine.dispose()
-        shutil.rmtree(_TMP_DIR, ignore_errors=True)
+
 
 
 if __name__ == "__main__":

@@ -1,0 +1,11 @@
+user backend_service
+topic read garden/+/telemetry
+topic read garden/+/status
+topic read garden/+/ack
+topic write garden/+/command
+
+user esp32-01
+topic write garden/esp32-01/telemetry
+topic write garden/esp32-01/status
+topic write garden/esp32-01/ack
+topic read garden/esp32-01/command

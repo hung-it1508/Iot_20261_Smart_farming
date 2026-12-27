@@ -8,7 +8,6 @@
  */
 
 const DEVICE_ID = "esp32-01";
-const BASIC_AUTH_HEADER = "Basic " + btoa("admin:smartgarden123");
 
 let soilChart = null;
 let configLoadedOnce = false;
@@ -768,7 +767,6 @@ async function postCommand(type, payload = {}) {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",
-                "Authorization": BASIC_AUTH_HEADER,
             },
             body: JSON.stringify({ type, payload }),
         });
@@ -778,6 +776,7 @@ async function postCommand(type, payload = {}) {
             return;
         }
         const data = await res.json();
+        if (data.mqtt_published === false) showToast(data.note, "error");
         if (data.command) {
             updateAckBox(data.command);
         }
@@ -847,12 +846,16 @@ async function saveIrrigationConfig() {
             method: "PUT",
             headers: {
                 "Content-Type": "application/json",
-                "Authorization": BASIC_AUTH_HEADER,
             },
             body: JSON.stringify(body),
         });
         if (res.ok) {
-            showToast("Đã lưu cấu hình ngưỡng tưới AUTO và phát lệnh đồng bộ NVS.", "success");
+            const result = await res.json();
+            if (result.mqtt_published) {
+                showToast("Đã lưu cấu hình và gửi yêu cầu đồng bộ.", "success");
+            } else {
+                showToast("Đã lưu trên máy chủ. Hãy gửi lại khi có MQTT để đồng bộ ESP32.", "error");
+            }
             await refreshDashboard();
         } else {
             const err = await res.json();
@@ -875,7 +878,6 @@ async function calibrateSoilSensor(action) {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",
-                "Authorization": BASIC_AUTH_HEADER,
             },
             body: JSON.stringify({ action }),
         });
@@ -885,6 +887,10 @@ async function calibrateSoilSensor(action) {
                 fb.style.color = "var(--accent-crimson-soft)";
                 fb.textContent = "Lỗi: " + (data.detail || res.statusText);
             }
+            return;
+        }
+        if (data.mqtt_published === false) {
+            if (fb) fb.textContent = "Đã lưu trên máy chủ. Chưa gửi được hiệu chuẩn qua MQTT.";
             return;
         }
         if (data.sync_command) {
@@ -920,6 +926,11 @@ async function calibrateSoilSensor(action) {
 // ============================================================================
 // 6. HIỂN THỊ BẢNG LỆNH, CẢNH BÁO & CHỈ SỐ N1-N5
 // ============================================================================
+function escapeCell(value) {
+    return String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+}
+
 function renderCommandsTable(commands) {
     const cmdBadge = document.getElementById("menu-cmd-count");
     if (cmdBadge) {
@@ -938,7 +949,7 @@ function renderCommandsTable(commands) {
             <td class="mono">${c.id}</td>
             <td><strong>${c.type}</strong></td>
             <td><span class="status-pill st-${c.status}">${c.status}</span></td>
-            <td>${c.result || "--"}</td>
+            <td>${escapeCell(c.result || "--")}</td>
         </tr>
     `
         )
@@ -972,7 +983,7 @@ function renderAlertsTable(alerts) {
             const isOpen = !a.closed_at;
             return `
             <tr>
-                <td><strong>${a.code}</strong></td>
+                <td><strong>${escapeCell(a.code)}</strong></td>
                 <td><span class="status-pill ${a.severity === "CRITICAL" ? "st-REJECTED" : "st-PENDING"}">${a.severity}</span></td>
                 <td class="mono">${formatShortTime(a.opened_at)}</td>
                 <td class="mono">${a.closed_at ? formatShortTime(a.closed_at) : "--"}</td>

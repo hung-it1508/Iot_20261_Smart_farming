@@ -9,6 +9,7 @@ import os
 import sys
 import time
 import urllib.request
+from dotenv import load_dotenv
 import serial
 import serial.tools.list_ports
 import paho.mqtt.client as mqtt
@@ -28,11 +29,12 @@ def find_esp32_port() -> str:
     return "COM8"
 
 
+load_dotenv()
 COM_PORT = find_esp32_port()
 BAUD_RATE = 115200
 BACKEND_HTTP_URL = "http://127.0.0.1:8000/api/v1/devices/esp32-01/telemetry"
-MQTT_BROKER_HOST = "127.0.0.1"
-MQTT_BROKER_PORT = 1883
+MQTT_BROKER_HOST = os.getenv("MQTT_BROKER_HOST", "127.0.0.1")
+MQTT_BROKER_PORT = int(os.getenv("MQTT_BROKER_PORT", "1883"))
 
 active_serial = None
 latest_boot_id = 1
@@ -102,14 +104,24 @@ def _handle_mqtt_command(client, userdata, msg):
 
 
 def connect_mqtt():
+    password = os.getenv("MQTT_DEVICE_PASSWORD")
+    if not password:
+        print("[BRIDGE] HTTP telemetry only. MQTT command forwarding disabled.")
+        return None
     try:
         client = mqtt.Client(
             callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
             client_id="serial_bridge_agent"
         )
+        client.username_pw_set("esp32-01", password)
+        def on_connect(c, userdata, flags, reason, properties):
+            if reason.is_failure:
+                print("[BRIDGE] MQTT login rejected")
+                return
+            c.subscribe("garden/esp32-01/command", qos=1)
+        client.on_connect = on_connect
         client.on_message = _handle_mqtt_command
         client.connect(MQTT_BROKER_HOST, MQTT_BROKER_PORT, keepalive=30)
-        client.subscribe("garden/+/command", qos=1)
         client.loop_start()
         print(f"[BRIDGE] Da ket noi MQTT Broker noi bo {MQTT_BROKER_HOST}:{MQTT_BROKER_PORT} (Ho tro 2 chieu)", flush=True)
         return client
@@ -126,6 +138,8 @@ def main():
     print(f" Đích đến     : {BACKEND_HTTP_URL} & MQTT:{MQTT_BROKER_PORT}")
     print("=" * 70)
 
+    if not os.getenv("TELEMETRY_TOKEN"):
+        raise SystemExit("Missing TELEMETRY_TOKEN in .env")
     mqtt_client = connect_mqtt()
 
     while True:
@@ -157,14 +171,15 @@ def main():
                             # Bổ sung timestamp thực nếu ESP32 chưa sync NTP
                             if payload.get("measured_at") is None:
                                 payload["measured_at"] = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime())
-                            payload["source"] = "REAL"
+                            if payload.get("source") != "REAL":
+                                continue
 
                             # 1. Day qua HTTP REST API vao Database
                             data_bytes = json.dumps(payload).encode("utf-8")
                             req = urllib.request.Request(
                                 BACKEND_HTTP_URL,
                                 data=data_bytes,
-                                headers={"Content-Type": "application/json"}
+                                headers={"Content-Type": "application/json", "X-Device-Token": os.environ["TELEMETRY_TOKEN"]}
                             )
                             resp_soil_pct = None
                             with urllib.request.urlopen(req, timeout=2.0) as resp:

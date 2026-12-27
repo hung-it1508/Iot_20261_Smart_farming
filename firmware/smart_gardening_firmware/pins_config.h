@@ -45,7 +45,7 @@
                   "CRITICAL SAFETY ERROR: PIN_PUMP_MOSFET must NOT be placed on ESP32-C3 strapping pins (GPIO2, GPIO8, GPIO9)!");
     static_assert(PIN_PUMP_MOSFET != 20 && PIN_PUMP_MOSFET != 21,
                   "CRITICAL SAFETY ERROR: PIN_PUMP_MOSFET must NOT be placed on UART0 pins (GPIO20, GPIO21) due to boot ROM pulses!");
-    static_assert(PIN_SOIL_MOISTURE_ADC >= 0 && PIN_SOIL_MOISTURE_ADC <= 4,
+    static_assert(PIN_SOIL_MOISTURE_ADC <= 4,
                   "CRITICAL ADC ERROR: Soil sensor on ESP32-C3 must use ADC1 (GPIO0..GPIO4), NOT ADC2 (GPIO5)!");
 
 #else // BOARD_ESP32_WROOM32 (So do cu trong de cuong)

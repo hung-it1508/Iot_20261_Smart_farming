@@ -8,6 +8,7 @@ Cách chạy liên tục:
 """
 
 import argparse
+import os
 import json
 import sys
 import time
@@ -254,4 +255,6 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     sim = SmartGardenSimulator(host=args.host, port=args.port, device_id=args.device_id)
+    if os.getenv("MQTT_DEVICE_PASSWORD"):
+        sim.client.username_pw_set(args.device_id, os.environ["MQTT_DEVICE_PASSWORD"])
     sim.run_forever(interval_sec=args.interval)

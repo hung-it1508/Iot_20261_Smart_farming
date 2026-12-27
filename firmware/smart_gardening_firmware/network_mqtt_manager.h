@@ -28,8 +28,9 @@
 // CẤU HÌNH MẶC ĐỊNH (CÓ THỂ ĐỔI TRỰC TIẾP QUA SERIAL MONITOR MÀ KHÔNG CẦN NẠP LẠI CODE)
 // ============================================================================
 // Lưu ý: ESP32-C3 chỉ hỗ trợ băng tần Wi-Fi 2.4 GHz (không hỗ trợ 5 GHz).
-constexpr const char* DEFAULT_WIFI_SSID   = "Iphone";           // SSID băng tần 2.4 GHz
-constexpr const char* DEFAULT_WIFI_PASS   = "123456789";      // Mật khẩu Wi-Fi
+#include "mqtt_local.h"
+constexpr const char* DEFAULT_WIFI_SSID   = "";           // SSID băng tần 2.4 GHz
+constexpr const char* DEFAULT_WIFI_PASS   = "";      // Mật khẩu Wi-Fi
 constexpr const char* DEFAULT_BROKER_HOST = "172.20.10.3";   // IP LAN hiện tại của máy tính chạy Backend
 constexpr uint16_t    DEFAULT_BROKER_PORT = 1883;
 
@@ -104,7 +105,7 @@ public:
         } else {
             for (int i = 0; i < n; ++i) {
                 Serial.printf("  %2d) %-28s | RSSI: %4d dBm | Ch: %2d\n",
-                              i + 1, WiFi.SSID(i).c_str(), WiFi.RSSI(i), WiFi.channel(i));
+                              i + 1, WiFi.SSID(i).c_str(), int(WiFi.RSSI(i)), int(WiFi.channel(i)));
             }
         }
         WiFi.scanDelete();
@@ -374,8 +375,8 @@ private:
 
         uint8_t body[256];
         size_t idx = 0;
-        // Protocol Name "MQTT" (len=4) + Level (4) + Flags (CleanSession=0x02 | WillFlag=0x04 | WillQoS1=0x08 | WillRetain=0x20 = 0x2E) + KeepAlive (30s)
-        const uint8_t varHeader[10] = {0x00, 0x04, 'M', 'Q', 'T', 'T', 0x04, 0x2E, 0x00, 0x1E};
+        // Protocol Name "MQTT" (len=4) + Level (4) + Flags (CleanSession=0x02 | WillFlag=0x04 | WillQoS1=0x08 | WillRetain=0x20 | UserName=0x80 | Password=0x40 = 0xEE) + KeepAlive (30s)
+        const uint8_t varHeader[10] = {0x00, 0x04, 'M', 'Q', 'T', 'T', 0x04, 0xEE, 0x00, 0x1E};
         memcpy(body + idx, varHeader, 10);
         idx += 10;
 
@@ -383,6 +384,13 @@ private:
         idx += _writeMqttString(body + idx, _topicStatus);
         idx += _writeMqttString(body + idx, willPayload);
 
+        // MQTT 3.1.1: credentials follow the Will payload.
+        if (idx + 4 + strlen(_deviceId) + strlen(MQTT_DEVICE_PASSWORD) > sizeof(body)) {
+            _tcp.stop();
+            return false;
+        }
+        idx += _writeMqttString(body + idx, _deviceId);
+        idx += _writeMqttString(body + idx, MQTT_DEVICE_PASSWORD);
         _sendMqttFrame(0x10, body, idx);
 
         // Chờ CONNACK (0x20, 0x02, 0x00, 0x00) tối đa 1000ms
@@ -397,6 +405,7 @@ private:
         uint8_t connAck[4];
         _tcp.readBytes(connAck, 4);
         if (connAck[0] != 0x20 || connAck[3] != 0x00) {
+            Serial.printf("[MQTT] CONNACK rc=%u (4/5: kiem tra tai khoan)\n", connAck[3]);
             _tcp.stop();
             return false;
         }
