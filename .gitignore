@@ -6,6 +6,11 @@ __pycache__/
 venv/
 .pio/
 mqtt_local.h
+mqtt_ca.h
+infra/mosquitto/config/tls/
+*.key
+*.pem
+*.crt
 infra/mosquitto/config/**/passwd
 infra/mosquitto/config/passwd
 mosquitto.db*

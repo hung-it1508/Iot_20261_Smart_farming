@@ -1,0 +1,32 @@
+name: Compose TLS smoke test
+on:
+  push:
+    branches: [mosquitto]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Generate disposable credentials
+        run: docker compose run --rm --build --user "$(id -u):$(id -g)" setup init --ip 127.0.0.1
+      - name: Start PostgreSQL, Mosquitto and API
+        run: docker compose up --build -d --wait --wait-timeout 150
+      - name: Verify HTTPS, authenticated MQTT and database
+        run: |
+          curl -fsS --cacert infra/mosquitto/config/tls/ca.crt https://127.0.0.1:8000/api/v1/health | python -c 'import json,sys; h=json.load(sys.stdin); assert h["mqtt_connected"] and h["mqtt_tls"] and h["mqtt_port"]==8883'
+          curl -fsS --cacert infra/mosquitto/config/tls/ca.crt https://127.0.0.1:8000/api/v1/devices/esp32-01/summary -o /dev/null
+          docker compose exec -T db psql -U postgres -d garden -Atc "SELECT count(*) FROM devices WHERE id='esp32-01'" | grep -qx 1
+      - name: Show service status on failure
+        if: failure()
+        run: |
+          docker compose ps -a
+          docker compose logs --tail 35 broker backend
+      - name: Stop test containers
+        if: always()
+        run: docker compose down

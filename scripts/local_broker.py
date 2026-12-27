@@ -5,6 +5,8 @@ from pathlib import Path
 from queue import Queue
 import secrets
 import socket
+import ssl
+from certificates import issue
 import subprocess
 import tempfile
 import threading
@@ -32,13 +34,15 @@ def isolated_broker():
         password = secrets.token_hex(16)
         device_password = secrets.token_hex(16)
         provision(root, password, device_password)
+        issue(root / "tls", "127.0.0.1")
+        ca = str(root / "tls/ca.crt")
         config = (CONFIG / "mosquitto.conf").read_text()
-        config = config.replace("listener 1883 0.0.0.0", f"listener {port} 127.0.0.1")
+        config = config.replace("listener 8883 0.0.0.0", f"listener {port} 127.0.0.1")
         assert "0.0.0.0" not in config
         (root / "mosquitto.conf").write_text(config)
         (root / "acl").write_bytes((CONFIG / "acl").read_bytes())
         os.environ.update(MQTT_BROKER_HOST="127.0.0.1", MQTT_BROKER_PORT=str(port),
-                          MQTT_USERNAME="backend_service", MQTT_PASSWORD=password,
+                          MQTT_CA_FILE=ca, MQTT_USERNAME="backend_service", MQTT_PASSWORD=password,
                           BASIC_AUTH_USERNAME="admin", BASIC_AUTH_PASSWORD=secrets.token_hex(16),
                           DEFAULT_DEVICE_ID="esp32-01", TELEMETRY_TOKEN=secrets.token_hex(24),
                           DATABASE_URL=f"sqlite:///{root.as_posix()}/test.db")
@@ -47,6 +51,7 @@ def isolated_broker():
         from backend.app.services.mqtt_service import mqtt_service
         from fastapi.testclient import TestClient
         device = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+        device.tls_set(ca_certs=ca)
         device.username_pw_set("esp32-01", device_password)
         commands = Queue()
         ready = threading.Event()
@@ -76,6 +81,15 @@ def isolated_broker():
                     if reason.is_failure:
                         denied.set()
                 guest.on_connect = check_guest
+                guest.tls_set(ca_certs=ca)
+                # A verified TLS handshake must reject a different hostname.
+                with socket.create_connection(("127.0.0.1", port), timeout=3) as conn:
+                    try:
+                        ssl.create_default_context(cafile=ca).wrap_socket(conn, server_hostname="wrong.invalid")
+                    except ssl.SSLCertVerificationError:
+                        pass
+                    else:
+                        raise AssertionError("TLS hostname validation failed")
                 guest.connect("127.0.0.1", port)
                 guest.loop_start()
                 try:

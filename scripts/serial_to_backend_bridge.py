@@ -9,6 +9,8 @@ import os
 import sys
 import time
 import urllib.request
+import ssl
+from pathlib import Path
 from dotenv import load_dotenv
 import serial
 import serial.tools.list_ports
@@ -30,11 +32,12 @@ def find_esp32_port() -> str:
 
 
 load_dotenv()
+CA = os.getenv("MQTT_CA_FILE", str(Path(__file__).resolve().parents[1] / "infra/mosquitto/config/tls/ca.crt"))
 COM_PORT = find_esp32_port()
 BAUD_RATE = 115200
-BACKEND_HTTP_URL = "http://127.0.0.1:8000/api/v1/devices/esp32-01/telemetry"
+BACKEND_HTTP_URL = "https://127.0.0.1:8000/api/v1/devices/esp32-01/telemetry"
 MQTT_BROKER_HOST = os.getenv("MQTT_BROKER_HOST", "127.0.0.1")
-MQTT_BROKER_PORT = int(os.getenv("MQTT_BROKER_PORT", "1883"))
+MQTT_BROKER_PORT = int(os.getenv("MQTT_BROKER_PORT", "8883"))
 
 active_serial = None
 latest_boot_id = 1
@@ -113,6 +116,7 @@ def connect_mqtt():
             callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
             client_id="serial_bridge_agent"
         )
+        client.tls_set(ca_certs=CA)
         client.username_pw_set("esp32-01", password)
         def on_connect(c, userdata, flags, reason, properties):
             if reason.is_failure:
@@ -140,6 +144,7 @@ def main():
 
     if not os.getenv("TELEMETRY_TOKEN"):
         raise SystemExit("Missing TELEMETRY_TOKEN in .env")
+    https = ssl.create_default_context(cafile=CA)
     mqtt_client = connect_mqtt()
 
     while True:
@@ -182,7 +187,7 @@ def main():
                                 headers={"Content-Type": "application/json", "X-Device-Token": os.environ["TELEMETRY_TOKEN"]}
                             )
                             resp_soil_pct = None
-                            with urllib.request.urlopen(req, timeout=2.0) as resp:
+                            with urllib.request.urlopen(req, timeout=2.0, context=https) as resp:
                                 resp_body = json.loads(resp.read().decode("utf-8", errors="replace"))
                                 tel_obj = resp_body.get("telemetry") or {}
                                 resp_soil_pct = (tel_obj.get("sensors") or {}).get("soil_moisture_index")

@@ -8,7 +8,14 @@
 
 ## Phiên bản Mosquitto
 
-**[Hướng dẫn chạy trên Windows](MOSQUITTO.md)**. Chạy `python broker.py init` trước khi biên dịch firmware. Bản này dùng một broker độc lập, không tự mở broker nhúng.
+**[Hướng dẫn TLS và Docker Compose](MOSQUITTO.md)**. MQTT qua TLS trên 8883, dashboard HTTPS trên 8000. Compose dùng PostgreSQL. Thay IP mẫu bằng IPv4 của máy chủ trước khi chạy.
+
+```powershell
+docker compose run --rm --build setup init --ip 192.168.1.20
+docker compose up --build -d --wait
+```
+
+Nếu đã có bộ mật khẩu từ bản Mosquitto cũ, dùng `tls` thay `init`. Cần biên dịch và nạp lại firmware sau khi tạo chứng chỉ.
 
 ## 1. Cấu trúc thư mục dự án (Monorepo Structure)
 
@@ -25,7 +32,7 @@ c:\IOT\
 ├── backend\                               # FastAPI + Pydantic + SQLAlchemy (SQLite WAL / PostgreSQL)
 ├── frontend\                              # Web Dashboard (Real-time Monitoring, Charts, Remote Control)
 ├── infra\
-│   └── mosquitto\                         # Cấu hình Mosquitto MQTT Broker, ACL (LAN, chưa bật TLS)
+│   └── mosquitto\                         # Cấu hình Mosquitto MQTT Broker, ACL và TLS
 ├── scripts\                               # Công cụ Simulator & Scripts đo kiểm N1, N2, N3, N4, N5
 ├── .env.example                           # Mẫu cấu hình biến môi trường
 └── PhamQuangTrung.pdf                     # Tài liệu đề cương gốc của nhóm

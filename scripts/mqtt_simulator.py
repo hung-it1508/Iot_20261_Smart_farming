@@ -9,6 +9,7 @@ Cách chạy liên tục:
 
 import argparse
 import os
+from pathlib import Path
 import json
 import sys
 import time
@@ -21,7 +22,7 @@ if hasattr(sys.stdout, "reconfigure"):
 
 
 class SmartGardenSimulator:
-    def __init__(self, host: str = "127.0.0.1", port: int = 1883, device_id: str = "esp32-01", boot_id: int | None = None):
+    def __init__(self, host: str = "127.0.0.1", port: int = 8883, device_id: str = "esp32-01", boot_id: int | None = None):
         self.host = host
         self.port = port
         self.device_id = device_id
@@ -227,6 +228,8 @@ class SmartGardenSimulator:
     def run_forever(self, interval_sec: float = 5.0):
         if interval_sec <= 0:
             raise ValueError("Telemetry interval must be positive")
+        ca = Path(__file__).resolve().parents[1] / "infra/mosquitto/config/tls/ca.crt"
+        self.client.tls_set(ca_certs=os.getenv("MQTT_CA_FILE", str(ca)))
         self.client.connect(self.host, self.port, keepalive=30)
         next_telemetry = time.monotonic()
         try:
@@ -249,7 +252,7 @@ class SmartGardenSimulator:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Smart Gardening MQTT Device Simulator")
     parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--port", type=int, default=1883)
+    parser.add_argument("--port", type=int, default=8883)
     parser.add_argument("--device-id", default="esp32-01")
     parser.add_argument("--interval", type=float, default=5.0)
     args = parser.parse_args()

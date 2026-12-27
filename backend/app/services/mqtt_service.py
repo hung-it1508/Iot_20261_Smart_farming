@@ -11,6 +11,8 @@ MQTT Client Service (paho-mqtt) tích hợp vào FastAPI Backend.
 import json
 import logging
 import os
+from pathlib import Path
+import ssl
 from typing import Any, Dict, Optional
 import paho.mqtt.client as mqtt
 from sqlalchemy import select
@@ -26,7 +28,7 @@ logger = logging.getLogger("mqtt_service")
 class MqttService:
     def __init__(self):
         self.host = os.getenv("MQTT_BROKER_HOST", "127.0.0.1")
-        self.port = int(os.getenv("MQTT_BROKER_PORT", "1883"))
+        self.port = int(os.getenv("MQTT_BROKER_PORT", "8883"))
         self.username = os.getenv("MQTT_USERNAME", "")
         self.password = os.getenv("MQTT_PASSWORD", "")
         self.connected = False
@@ -43,6 +45,12 @@ class MqttService:
         self.client.on_message = self._on_message
 
     def start(self):
+        if not getattr(self, "_tls_ready", False):
+            ca = Path(__file__).resolve().parents[3] / "infra/mosquitto/config/tls/ca.crt"
+            ctx = ssl.create_default_context(cafile=os.getenv("MQTT_CA_FILE", str(ca)))
+            ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+            self.client.tls_set_context(ctx)
+            self._tls_ready = True
         try:
             self.client.reconnect_delay_set(min_delay=1, max_delay=15)
             self.client.connect_async(self.host, self.port, keepalive=30)

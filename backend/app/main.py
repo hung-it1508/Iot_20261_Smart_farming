@@ -169,6 +169,7 @@ def health_check():
         "mqtt_port": mqtt_service.port,
         "mqtt_host": mqtt_service.host,
         "mqtt_mode": "external",
+        "mqtt_tls": True,
         "default_device_id": DEFAULT_DEVICE_ID,
     }
 

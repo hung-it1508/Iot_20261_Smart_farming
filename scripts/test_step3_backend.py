@@ -189,7 +189,7 @@ def run_step3_verification():
 
         r_js = client.get("/static/js/app.js")
         assert r_js.status_code == 200
-        print("[PASS 6/6] Giao diện Web Dashboard (http://localhost:8000/) & Xuất báo cáo CSV hoạt động 100%!")
+        print("[PASS 6/6] Giao diện Web Dashboard (https://localhost:8000/) & Xuất báo cáo CSV hoạt động 100%!")
 
     print("======================================================================")
     print(" KẾT LUẬN: TOÀN BỘ 6/6 BÀI KIỂM THỬ BƯỚC 3 ĐẠT 100%!")

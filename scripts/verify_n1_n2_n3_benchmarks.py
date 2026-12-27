@@ -161,6 +161,9 @@ def run_benchmarks(args):
                          client_id=f'bench_{args.device_id}_{boot_id}')
     client.will_set(f'garden/{args.device_id}/status', json.dumps({'online': False}), qos=1, retain=True)
 
+    import ssl
+    ca = os.getenv("MQTT_CA_FILE", str(ROOT / "infra/mosquitto/config/tls/ca.crt"))
+    client.tls_set(ca_certs=ca)
     if os.getenv("MQTT_DEVICE_PASSWORD"):
         client.username_pw_set(args.device_id, os.environ["MQTT_DEVICE_PASSWORD"])
 
@@ -203,7 +206,7 @@ def run_benchmarks(args):
     loop_started = False
     connected = False
     try:
-        with httpx.Client(base_url=args.api_base) as http:
+        with httpx.Client(base_url=args.api_base, verify=ssl.create_default_context(cafile=ca)) as http:
             request_json(http, 'GET', f'/api/v1/devices/{args.device_id}/summary')
             client.connect(args.mqtt_host, args.mqtt_port, keepalive=30)
             connected = True
@@ -249,9 +252,9 @@ def run_benchmarks(args):
 
 def parse_args():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--api-base', default='http://127.0.0.1:8000')
+    parser.add_argument('--api-base', default='https://127.0.0.1:8000')
     parser.add_argument('--mqtt-host', default='127.0.0.1')
-    parser.add_argument('--mqtt-port', type=int, default=1883)
+    parser.add_argument('--mqtt-port', type=int, default=8883)
     parser.add_argument('--device-id', default='esp32-01')
     parser.add_argument('--samples', type=int, default=100)
     parser.add_argument('--trials', type=int, default=20)

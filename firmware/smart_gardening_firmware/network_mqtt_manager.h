@@ -4,7 +4,7 @@
  *        xử lý lệnh điều khiển hai chiều (Command/ACK) và gửi bù dữ liệu Offline (Phase 2 & Phase 5).
  *
  * Ưu điểm thiết kế:
- * - Sử dụng hoàn toàn thư viện chuẩn có sẵn trong lõi ESP32 của Arduino IDE (<WiFi.h>, <WiFiClient.h>, <time.h>).
+ * - Sử dụng hoàn toàn thư viện chuẩn có sẵn trong lõi ESP32 của Arduino IDE (<WiFi.h>, <WiFiClientSecure.h>, <time.h>).
  *   KHÔNG cần cài thêm thư viện PubSubClient hay ArduinoJson bên ngoài!
  * - Không bị giới hạn gói tin 256 bytes như PubSubClient (hỗ trợ gói tin tới 1024 bytes).
  * - Hỗ trợ MQTT PUBLISH QoS 1 thật (chờ PUBACK) giúp đảm bảo tỷ lệ >= 99% khi gửi bù sau mất mạng (Yêu cầu N2).
@@ -16,7 +16,7 @@
 
 #include <Arduino.h>
 #include <WiFi.h>
-#include <WiFiClient.h>
+#include <WiFiClientSecure.h>
 #include <Preferences.h>
 #include <time.h>
 #include <sys/time.h>
@@ -29,10 +29,11 @@
 // ============================================================================
 // Lưu ý: ESP32-C3 chỉ hỗ trợ băng tần Wi-Fi 2.4 GHz (không hỗ trợ 5 GHz).
 #include "mqtt_local.h"
+#include "mqtt_ca.h"
 constexpr const char* DEFAULT_WIFI_SSID   = "";           // SSID băng tần 2.4 GHz
 constexpr const char* DEFAULT_WIFI_PASS   = "";      // Mật khẩu Wi-Fi
-constexpr const char* DEFAULT_BROKER_HOST = "172.20.10.3";   // IP LAN hiện tại của máy tính chạy Backend
-constexpr uint16_t    DEFAULT_BROKER_PORT = 1883;
+constexpr const char* DEFAULT_BROKER_HOST = MQTT_TLS_HOST;   // IP LAN hiện tại của máy tính chạy Backend
+constexpr uint16_t    DEFAULT_BROKER_PORT = 8883;
 
 class NetworkMqttManager {
 public:
@@ -47,7 +48,9 @@ public:
         _wifiSsid   = _prefs->getString("wifi_ssid", DEFAULT_WIFI_SSID);
         _wifiPass   = _prefs->getString("wifi_pass", DEFAULT_WIFI_PASS);
         _brokerHost = _prefs->getString("broker_ip", DEFAULT_BROKER_HOST);
-        _brokerPort = _prefs->getUShort("broker_port", DEFAULT_BROKER_PORT);
+        _brokerPort = DEFAULT_BROKER_PORT;
+        _tcp.setCACert(MQTT_CA);
+        _tcp.setHandshakeTimeout(4);
 
         snprintf(_topicTelemetry, sizeof(_topicTelemetry), "garden/%s/telemetry", _deviceId);
         snprintf(_topicCommand, sizeof(_topicCommand), "garden/%s/command", _deviceId);
@@ -111,7 +114,7 @@ public:
         WiFi.scanDelete();
     }
 
-    void setBrokerEndpoint(const String& host, uint16_t port = 1883) {
+    void setBrokerEndpoint(const String& host, uint16_t port = 8883) {
         _brokerHost = host;
         _brokerPort = port;
         if (_prefs) {
@@ -199,6 +202,8 @@ public:
                               WiFi.localIP().toString().c_str());
             }
         }
+
+        if (!_ntpSynced) return;  // TLS needs valid certificate time.
 
         // 4. Kết nối lại MQTT Broker (mỗi 4 giây nếu chưa kết nối)
         if (!isMqttConnected()) {
@@ -313,7 +318,7 @@ private:
     OfflineRingBuffer* _buffer             = nullptr;
     SensorManager*     _sensors            = nullptr;
 
-    WiFiClient         _tcp;
+    WiFiClientSecure         _tcp;
     String             _wifiSsid;
     String             _wifiPass;
     String             _brokerHost         = DEFAULT_BROKER_HOST;
@@ -363,7 +368,7 @@ private:
         _tcp.stop();
         _tcp.setTimeout(1500);
         if (!_tcp.connect(_brokerHost.c_str(), _brokerPort)) {
-            Serial.printf("[MQTT] Khong the ket noi TCP toi Broker %s:%u (Kiem tra IP hoac Firewall)\n",
+            Serial.printf("[MQTT] Khong the ket noi TLS toi Broker %s:%u (Kiem tra CA, IP, NTP va Firewall)\n",
                           _brokerHost.c_str(), _brokerPort);
             return false;
         }

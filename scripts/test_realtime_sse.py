@@ -1,7 +1,7 @@
 """
 Isolated Automated Test Suite for Real-Time SSE Streaming & Stale tank_ok Normalization.
 Uses an ephemeral MQTT port and temporary SQLite database so it never conflicts with
-a live `run_backend.py` process running on port 1883.
+a live `run_backend.py` process running on port 8883.
 
 Verifies:
 1. Initial SSE snapshot (`GET /api/v1/devices/esp32-01/stream?max_events=1`).

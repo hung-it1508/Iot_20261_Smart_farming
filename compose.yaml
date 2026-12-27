@@ -1,0 +1,106 @@
+services:
+  setup:
+    profiles: [setup]
+    build:
+      context: .
+      target: setup
+    volumes:
+      - .:/project
+    network_mode: none
+
+  db:
+    image: postgres:16-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: garden
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:-}
+      APP_DB_PASSWORD: ${POSTGRES_PASSWORD:-}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/docker/init.sql:/docker-entrypoint-initdb.d/10-garden.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U garden -d garden"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+
+  broker:
+    build:
+      context: .
+      target: broker
+    restart: unless-stopped
+    ports:
+      - "8883:8883"
+    tmpfs:
+      - /run/garden
+    secrets:
+      - broker.crt
+      - broker.key
+      - passwd
+      - ca.crt
+    healthcheck:
+      test: ["CMD-SHELL", "openssl s_client -connect 127.0.0.1:8883 -verify_hostname broker -CAfile /run/secrets/ca.crt -verify_return_error </dev/null >/dev/null 2>&1"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 5s
+
+  backend:
+    build:
+      context: .
+      target: backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      broker:
+        condition: service_healthy
+    environment:
+      APP_HOST: 0.0.0.0
+      APP_PORT: "8000"
+      DATABASE_URL: postgresql+psycopg2://garden:${POSTGRES_PASSWORD:-}@db:5432/garden
+      MQTT_BROKER_HOST: broker
+      MQTT_BROKER_PORT: "8883"
+      MQTT_USERNAME: backend_service
+      MQTT_PASSWORD: ${MQTT_PASSWORD:-}
+      BASIC_AUTH_USERNAME: ${BASIC_AUTH_USERNAME:-admin}
+      BASIC_AUTH_PASSWORD: ${BASIC_AUTH_PASSWORD:-}
+      TELEMETRY_TOKEN: ${TELEMETRY_TOKEN:-}
+    secrets:
+      - backend.key
+      - backend.crt
+      - ca.crt
+    tmpfs:
+      - /app/infra/mosquitto/config/tls
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import ssl, json, urllib.request
+          ctx = ssl.create_default_context(cafile="/run/secrets/ca.crt")
+          with urllib.request.urlopen("https://localhost:8000/api/v1/health", context=ctx, timeout=3) as r:
+              assert json.load(r)["mqtt_connected"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+volumes:
+  pgdata:
+
+secrets:
+  ca.crt:
+    file: ./infra/mosquitto/config/tls/ca.crt
+  broker.crt:
+    file: ./infra/mosquitto/config/tls/broker.crt
+  broker.key:
+    file: ./infra/mosquitto/config/tls/broker.key
+  passwd:
+    file: ./infra/mosquitto/config/passwd
+  backend.crt:
+    file: ./infra/mosquitto/config/tls/backend.crt
+  backend.key:
+    file: ./infra/mosquitto/config/tls/backend.key
